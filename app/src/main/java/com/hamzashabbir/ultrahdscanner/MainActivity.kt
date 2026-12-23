@@ -594,21 +594,40 @@ class MainActivity : ComponentActivity() {
                 val info = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
                 val page = pdf.startPage(info)
                 val canvas = page.canvas
+                // CamScanner-style compact brand mark integrated at the TOP of each document page.
+                // It is part of the page header, never a separate blank branding page.
+                canvas.drawColor(Color.WHITE)
+                val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue }
+                canvas.drawRoundRect(RectF(24f, 18f, 54f, 48f), 7f, 7f, mark)
+                val markText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 21f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText("U", 39f, 40f, markText)
+                val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = navy
+                    textSize = 15f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                canvas.drawText("ULTRA HD SCANNER", 64f, 31f, brandPaint)
+                val bylinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(112, 125, 148)
+                    textSize = 8f
+                }
+                canvas.drawText("BY HAMZA SHABBIR", 64f, 43f, bylinePaint)
+
                 val margin = 24f
+                val topForDocument = 62f
+                val bottomMargin = 22f
                 val maxW = 595f - 2 * margin
-                val maxH = 842f - 92f
+                val maxH = 842f - topForDocument - bottomMargin
                 val scale = minOf(maxW / bitmap.width, maxH / bitmap.height)
                 val w = bitmap.width * scale
                 val h = bitmap.height * scale
-                val dst = RectF((595 - w) / 2, 24f, (595 + w) / 2, 24f + h)
-                canvas.drawColor(Color.WHITE)
+                val dst = RectF((595 - w) / 2, topForDocument, (595 + w) / 2, topForDocument + h)
                 canvas.drawBitmap(bitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.DKGRAY
-                    textSize = 13f
-                    textAlign = Paint.Align.CENTER
-                }
-                canvas.drawText("BY HAMZA SHABBIR", 297.5f, 820f, paint)
                 pdf.finishPage(page)
             }
             val name = "UltraHD_Scanner_${System.currentTimeMillis()}.pdf"
