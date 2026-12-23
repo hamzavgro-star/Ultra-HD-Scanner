@@ -257,7 +257,7 @@ class MainActivity : ComponentActivity() {
         }
         val toolActions: List<Triple<String, String, () -> Unit>> = listOf(
             Triple("▣", "PDF Tools", { createPdf() }),
-            Triple("▤", "Scan ID Card", { openDocumentScanner() }),
+            Triple("▤", "Multi-page Scan", { openDocumentScanner() }),
             Triple("T", "Image to Text", { if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else gallery.launch(arrayOf("image/*")) }),
             Triple("▧", "Image to PDF", { if (pages.isNotEmpty()) createPdf() else gallery.launch(arrayOf("image/*")) }),
             Triple("▣", "Import Photo", { gallery.launch(arrayOf("image/*")) }),
