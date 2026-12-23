@@ -436,6 +436,49 @@ class MainActivity : ComponentActivity() {
     }
 
 
+    private fun extractTextFromPage(index: Int) {
+        if (index !in pages.indices) return
+        val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+            com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
+        )
+        val input = com.google.mlkit.vision.common.InputImage.fromBitmap(pages[index], 0)
+        toast("Reading document text...")
+        recognizer.process(input)
+            .addOnSuccessListener { result ->
+                recognizer.close()
+                if (result.text.isBlank()) {
+                    toast("No readable text found on this page.")
+                } else {
+                    val textBox = android.widget.EditText(this).apply {
+                        setText(result.text)
+                        textSize = 14f
+                        setTextIsSelectable(true)
+                        minLines = 8
+                        maxLines = 18
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                    }
+                    val scroll = ScrollView(this).apply {
+                        addView(textBox)
+                        setPadding(dp(8), dp(4), dp(8), dp(4))
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Extracted text • OCR")
+                        .setView(scroll)
+                        .setPositiveButton("COPY TEXT") { _, _ ->
+                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Scanned text", result.text))
+                            toast("Text copied to clipboard")
+                        }
+                        .setNegativeButton("CLOSE", null)
+                        .show()
+                }
+            }
+            .addOnFailureListener { error ->
+                recognizer.close()
+                toast("Text recognition failed: ${error.localizedMessage ?: "try again"}")
+            }
+    }
+
     private fun openEditor(index: Int) {
         if (index !in pages.indices) return
         val original = pages[index]
@@ -510,6 +553,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         panel.addView(autoDetectButton, matchWrap(dp(6)))
+        val ocrButton = Button(this).apply {
+            text = "EXTRACT TEXT  •  OCR"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(blue)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(235, 243, 255))
+            setOnClickListener { extractTextFromPage(index) }
+        }
+        panel.addView(ocrButton, matchWrap(dp(6)))
         val filterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
