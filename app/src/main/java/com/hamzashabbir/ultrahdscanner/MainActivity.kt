@@ -39,6 +39,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : ComponentActivity() {
     private val pages = mutableListOf<Bitmap>()
+    private val pageNames = mutableListOf<String>()
     private lateinit var pageStatus: TextView
     private lateinit var previewArea: LinearLayout
     private var cameraFile: java.io.File? = null
@@ -308,10 +309,14 @@ class MainActivity : ComponentActivity() {
         }
         recentCard.addView(previewArea)
         content.addView(recentCard, matchWrap())
-        content.addView(label("ULTRA HD  •  BY HAMZA SHABBIR", 10f, muted, true).apply {
+        val appCredit = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(8))
-        })
+        }
+        appCredit.addView(label("ULTRA HD SCANNER", 9f, muted, true))
+        appCredit.addView(label("BY HAMZA SHABBIR", 7f, muted, false).apply { setPadding(0, dp(2), 0, 0) })
+        content.addView(appCredit)
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // CamScanner-inspired persistent bottom navigation: clear destinations,
@@ -446,15 +451,64 @@ class MainActivity : ComponentActivity() {
 
     private fun restorePages() {
         val folder = java.io.File(filesDir, "scans")
-        if (!folder.exists()) return
-        folder.listFiles()?.filter { it.extension.equals("jpg", true) }
-            ?.sortedBy { it.nameWithoutExtension.substringAfter("page_", "0").toIntOrNull() ?: 0 }
-            ?.forEach { file ->
-                try {
-                    val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-                    if (bitmap != null) pages.add(bitmap)
-                } catch (_: Exception) { }
+        if (folder.exists()) {
+            folder.listFiles()?.filter { it.extension.equals("jpg", true) }
+                ?.sortedBy { it.nameWithoutExtension.substringAfter("page_", "0").toIntOrNull() ?: 0 }
+                ?.forEach { file ->
+                    try {
+                        val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                        if (bitmap != null) pages.add(bitmap)
+                    } catch (_: Exception) { }
+                }
+        }
+        loadPageNames()
+    }
+
+    private fun loadPageNames() {
+        pageNames.clear()
+        val saved = getSharedPreferences("scanner_documents", MODE_PRIVATE).getString("page_names", null)
+        if (!saved.isNullOrBlank()) {
+            try {
+                val array = org.json.JSONArray(saved)
+                for (i in 0 until array.length()) pageNames.add(array.optString(i))
+            } catch (_: Exception) { pageNames.clear() }
+        }
+        while (pageNames.size < pages.size) pageNames.add("Scanned Document ${pageNames.size + 1}")
+        while (pageNames.size > pages.size) pageNames.removeAt(pageNames.lastIndex)
+    }
+
+    private fun persistPageNames() {
+        val array = org.json.JSONArray()
+        pageNames.forEach { array.put(it) }
+        getSharedPreferences("scanner_documents", MODE_PRIVATE).edit()
+            .putString("page_names", array.toString()).apply()
+    }
+
+    private fun renameDocument(index: Int) {
+        if (index !in pages.indices) return
+        val field = android.widget.EditText(this).apply {
+            setSingleLine(true)
+            textSize = 16f
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setText(pageNames.getOrNull(index) ?: "Scanned Document ${index + 1}")
+            selectAll()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rename document")
+            .setMessage("Enter a name for this scanned document")
+            .setView(field)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("SAVE") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    while (pageNames.size < pages.size) pageNames.add("Scanned Document ${pageNames.size + 1}")
+                    pageNames[index] = name
+                    persistPageNames()
+                    updateStatus()
+                    toast("Document renamed")
+                } else toast("Please enter a document name")
             }
+            .show()
     }
 
     private fun persistPages() {
@@ -492,6 +546,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateStatus() {
+        while (pageNames.size < pages.size) pageNames.add("Scanned Document ${pageNames.size + 1}")
+        while (pageNames.size > pages.size) pageNames.removeAt(pageNames.lastIndex)
+        persistPageNames()
         pageStatus.text = if (pages.isEmpty()) "No scans yet" else "${pages.size} page${if (pages.size == 1) "" else "s"} ready"
         previewArea.removeAllViews()
         if (pages.isEmpty()) {
@@ -512,14 +569,14 @@ class MainActivity : ComponentActivity() {
                     elevation = dp(2).toFloat()
                 }
                 val displayPageNumber = pages.size - (pages.takeLast(4).size - 1 - index)
-                row.tag = "Scanned page $displayPageNumber"
+                row.tag = pageNames.getOrElse(pages.size - pages.takeLast(4).size + index) { "Scanned Document $displayPageNumber" }
                 row.addView(thumb, LinearLayout.LayoutParams(dp(56), dp(68)))
                 thumb.setOnClickListener { openEditor(pages.size - pages.takeLast(4).size + index) }
                 val text = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), 0, 0, 0)
                 }
-                text.addView(label("Scanned page ${pages.size - (pages.takeLast(4).size - 1 - index)}", 13f, ink, true))
+                text.addView(label(pageNames.getOrElse(pages.size - pages.takeLast(4).size + index) { "Scanned Document $displayPageNumber" }, 13f, ink, true))
                 text.addView(label("Ready to export • PDF", 11f, muted, false))
                 row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
                 previewArea.addView(row)
@@ -537,6 +594,7 @@ class MainActivity : ComponentActivity() {
                 tools.addView(toolButton("DELETE") {
                     if (pageIndex in pages.indices) {
                         val removed = pages.removeAt(pageIndex)
+                        if (pageIndex in pageNames.indices) pageNames.removeAt(pageIndex)
                         if (!removed.isRecycled) removed.recycle()
                         updateStatus()
                     }
@@ -549,7 +607,7 @@ class MainActivity : ComponentActivity() {
                 setTextColor(Color.rgb(210, 65, 65))
                 gravity = Gravity.END
                 setPadding(0, dp(8), 0, 0)
-                setOnClickListener { pages.forEach { if (!it.isRecycled) it.recycle() }; pages.clear(); lastPdfUri = null; updateStatus() }
+                setOnClickListener { pages.forEach { if (!it.isRecycled) it.recycle() }; pages.clear(); pageNames.clear(); lastPdfUri = null; updateStatus() }
             }
             previewArea.addView(clear)
         }
@@ -784,6 +842,25 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { extractTextFromPage(index) }
         }
         panel.addView(ocrButton, matchWrap(dp(6)))
+        val documentActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        documentActions.addView(Button(this).apply {
+            text = "RENAME DOCUMENT"
+            isAllCaps = false
+            textSize = 11f
+            setOnClickListener { renameDocument(index) }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+        documentActions.addView(Button(this).apply {
+            text = "SEND DOCUMENT"
+            isAllCaps = false
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(blue)
+            setOnClickListener { sharePageAsPdf(index) }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(6) })
+        panel.addView(documentActions, matchWrap(dp(6)))
         val filterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1077,22 +1154,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun createPdf() {
-        if (pages.isEmpty()) {
-            toast("Please scan or import at least one page first.")
-            return
-        }
+    private fun savePdfToDownloads(bitmapList: List<Bitmap>, documentName: String): Uri {
+        require(bitmapList.isNotEmpty()) { "No scanned pages to export" }
+        val safeName = documentName.trim().replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').ifBlank { "Scanned_Document" }
+        val pdf = PdfDocument()
         try {
-            val pdf = PdfDocument()
-            pages.forEachIndexed { index, bitmap ->
-                // A4 at 200 DPI: retain substantially more document detail than a
-                // low-resolution 595x842 page while keeping memory use practical.
+            bitmapList.forEachIndexed { index, bitmap ->
                 val pageWidth = 1654
                 val pageHeight = 2339
                 val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
                 val page = pdf.startPage(info)
                 val canvas = page.canvas
-                // Brand mark is integrated into the top margin of every document page.
                 canvas.drawColor(Color.WHITE)
                 val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue }
                 canvas.drawRoundRect(RectF(66f, 38f, 150f, 122f), 18f, 18f, mark)
@@ -1109,15 +1181,9 @@ class MainActivity : ComponentActivity() {
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
                 canvas.drawText("ULTRA HD SCANNER", 178f, 78f, brandPaint)
-                val bylinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.rgb(112, 125, 148)
-                    textSize = 24f
-                }
-                canvas.drawText("BY HAMZA SHABBIR", 178f, 112f, bylinePaint)
-
                 val margin = 66f
                 val topForDocument = 150f
-                val bottomMargin = 60f
+                val bottomMargin = 112f
                 val maxW = pageWidth - 2 * margin
                 val maxH = pageHeight - topForDocument - bottomMargin
                 val scale = minOf(maxW / bitmap.width, maxH / bitmap.height)
@@ -1125,30 +1191,73 @@ class MainActivity : ComponentActivity() {
                 val h = bitmap.height * scale
                 val dst = RectF((pageWidth - w) / 2f, topForDocument, (pageWidth + w) / 2f, topForDocument + h)
                 canvas.drawBitmap(bitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                val bylinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(130, 140, 155)
+                    textSize = 18f
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText("BY HAMZA SHABBIR", pageWidth / 2f, pageHeight - 34f, bylinePaint)
                 pdf.finishPage(page)
             }
-            val name = "UltraHD_Scanner_${System.currentTimeMillis()}.pdf"
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.DISPLAY_NAME, "$safeName.pdf")
                 put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Unable to create PDF")
-            contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
-            pdf.close()
-            lastPdfUri = uri
-            toast("PDF saved in Downloads: $name")
-            val share = Intent(Intent.ACTION_SEND).apply {
-                type = "application/pdf"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) } ?: error("Unable to write PDF")
+            } catch (e: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw e
             }
-            startActivity(Intent.createChooser(share, "Share your scanned PDF"))
+            return uri
+        } finally {
+            pdf.close()
+        }
+    }
+
+    private fun createPdf() {
+        if (pages.isEmpty()) {
+            toast("Please scan or import at least one page first.")
+            return
+        }
+        try {
+            val documentName = pageNames.firstOrNull() ?: "UltraHD_Scanner"
+            val uri = savePdfToDownloads(pages.toList(), documentName)
+            lastPdfUri = uri
+            toast("PDF saved in Downloads: $documentName.pdf")
+            shareUri(uri, "Share your scanned PDF")
         } catch (e: Exception) {
             toast("PDF error: ${e.message}")
         }
     }
 
+    private fun sharePageAsPdf(index: Int) {
+        if (index !in pages.indices) return
+        try {
+            val name = pageNames.getOrElse(index) { "Scanned_Document_${index + 1}" }
+            val uri = savePdfToDownloads(listOf(pages[index]), name)
+            lastPdfUri = uri
+            toast("Document PDF ready: $name.pdf")
+            shareUri(uri, "Send $name via WhatsApp or another app")
+        } catch (e: Exception) {
+            toast("Unable to prepare document: ${e.localizedMessage ?: "please try again"}")
+        }
+    }
+
+    private fun shareUri(uri: Uri, chooserTitle: String) {
+        try {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, chooserTitle))
+        } catch (e: Exception) {
+            toast("Unable to share PDF: ${e.localizedMessage ?: "unknown error"}")
+        }
+    }
     private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
         TextView(this).apply {
             text = value
