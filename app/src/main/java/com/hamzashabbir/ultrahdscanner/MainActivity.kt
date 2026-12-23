@@ -6,6 +6,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Matrix
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.content.Intent
 import android.graphics.pdf.PdfDocument
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -262,6 +266,17 @@ class MainActivity : ComponentActivity() {
                 text.addView(label("Ready to export • PDF", 11f, muted, false))
                 row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
                 previewArea.addView(row)
+                val tools = LinearLayout(this).apply {
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    setPadding(0, 0, 0, dp(8))
+                }
+                tools.addView(toolButton("ROTATE") { rotatePage(pages.size - pages.takeLast(4).size + index) })
+                tools.addView(toolButton("B&W") { toggleGrayscale(pages.size - pages.takeLast(4).size + index) })
+                tools.addView(toolButton("DELETE") {
+                    pages.removeAt(pages.size - pages.takeLast(4).size + index)
+                    updateStatus()
+                })
+                previewArea.addView(tools)
             }
             val clear = TextView(this).apply {
                 text = "CLEAR ALL PAGES"
@@ -273,6 +288,44 @@ class MainActivity : ComponentActivity() {
             }
             previewArea.addView(clear)
         }
+    }
+
+    private fun toolButton(title: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = title
+            textSize = 10f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(blue)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+    private fun rotatePage(index: Int) {
+        if (index !in pages.indices) return
+        val source = pages[index]
+        val matrix = Matrix().apply { postRotate(90f) }
+        val rotated = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+        pages[index] = rotated
+        if (rotated !== source) source.recycle()
+        updateStatus()
+        toast("Page rotated")
+    }
+
+    private fun toggleGrayscale(index: Int) {
+        if (index !in pages.indices) return
+        val source = pages[index]
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        pages[index] = output
+        source.recycle()
+        updateStatus()
+        toast("Black & white filter applied")
     }
 
     private fun openCamera() {
@@ -326,6 +379,12 @@ class MainActivity : ComponentActivity() {
             contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
             pdf.close()
             toast("PDF saved in Downloads: $name")
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "Share your scanned PDF"))
         } catch (e: Exception) {
             toast("PDF error: ${e.message}")
         }
