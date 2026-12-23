@@ -40,6 +40,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : ComponentActivity() {
     private val pages = mutableListOf<Bitmap>()
     private val pageNames = mutableListOf<String>()
+    private val selectedPages = linkedSetOf<Int>()
     private lateinit var pageStatus: TextView
     private lateinit var previewArea: LinearLayout
     private var cameraFile: java.io.File? = null
@@ -263,13 +264,14 @@ class MainActivity : ComponentActivity() {
             Triple("＋", "Import Images", { gallery.launch(arrayOf("image/*")) }),
             Triple("▦", "OCR Text", { if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else gallery.launch(arrayOf("image/*")) }),
             Triple("•••", "All Tools", {
-                val items = arrayOf("Scan document", "Import images", "Create PDF", "Extract text (OCR)")
+                val items = arrayOf("Scan document", "Multi-page scan (up to 20 pages)", "Import images", "Create PDF", "Extract text (OCR)")
                 AlertDialog.Builder(this).setTitle("All tools").setItems(items) { _, which ->
                     when (which) {
                         0 -> openDocumentScanner()
-                        1 -> gallery.launch(arrayOf("image/*"))
-                        2 -> createPdf()
-                        3 -> if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else toast("Scan a page first")
+                        1 -> openDocumentScanner()
+                        2 -> gallery.launch(arrayOf("image/*"))
+                        3 -> createPdf()
+                        4 -> if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else toast("Scan a page first")
                     }
                 }.show()
             })
@@ -291,7 +293,12 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(2), dp(4), dp(2), dp(9))
         }
         recentHeader.addView(label("Recent Docs", 18f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        recentHeader.addView(label("VIEW ALL", 10f, blue, true).apply {
+        recentHeader.addView(label("SEND SELECTED", 10f, blue, true).apply {
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener { shareSelectedPages() }
+        })
+        recentHeader.addView(label("VIEW ALL", 10f, muted, true).apply {
+            setPadding(dp(8), dp(6), 0, dp(6))
             setOnClickListener { scroll.post { scroll.smoothScrollTo(0, this@MainActivity.previewArea.top) } }
         })
         content.addView(recentHeader)
@@ -315,7 +322,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(18), 0, dp(8))
         }
         appCredit.addView(label("ULTRA HD SCANNER", 9f, muted, true))
-        appCredit.addView(label("BY HAMZA SHABBIR", 7f, muted, false).apply { setPadding(0, dp(2), 0, 0) })
+        appCredit.addView(label("BY HAMZA SHABBIR", 6f, muted, false).apply { setPadding(0, dp(2), 0, 0) })
         content.addView(appCredit)
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -570,8 +577,17 @@ class MainActivity : ComponentActivity() {
                 }
                 val displayPageNumber = pages.size - (pages.takeLast(4).size - 1 - index)
                 row.tag = pageNames.getOrElse(pages.size - pages.takeLast(4).size + index) { "Scanned Document $displayPageNumber" }
+                val pageIndex = pages.size - pages.takeLast(4).size + index
+                val select = android.widget.CheckBox(this).apply {
+                    isChecked = pageIndex in selectedPages
+                    buttonTintList = android.content.res.ColorStateList.valueOf(blue)
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedPages.add(pageIndex) else selectedPages.remove(pageIndex)
+                    }
+                }
+                row.addView(select, LinearLayout.LayoutParams(dp(34), dp(48)))
                 row.addView(thumb, LinearLayout.LayoutParams(dp(56), dp(68)))
-                thumb.setOnClickListener { openEditor(pages.size - pages.takeLast(4).size + index) }
+                thumb.setOnClickListener { openEditor(pageIndex) }
                 val text = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), 0, 0, 0)
@@ -590,11 +606,14 @@ class MainActivity : ComponentActivity() {
                 tools.addView(toolButton("HD") { applyQuickFilter(pageIndex, "HD Enhance") { ScannerVision.enhance(it) ?: enhanceBitmap(it) } })
                 tools.addView(toolButton("B&W") { applyQuickFilter(pageIndex, "Black & white") { ScannerVision.blackWhite(it) ?: blackWhiteBitmap(it) } })
                 tools.addView(toolButton("OCR") { extractTextFromPage(pageIndex) })
+                tools.addView(toolButton("RENAME") { renameDocument(pageIndex) })
+                tools.addView(toolButton("SEND") { sharePageAsPdf(pageIndex) })
                 tools.addView(toolButton("EDIT") { openEditor(pageIndex) })
                 tools.addView(toolButton("DELETE") {
                     if (pageIndex in pages.indices) {
                         val removed = pages.removeAt(pageIndex)
                         if (pageIndex in pageNames.indices) pageNames.removeAt(pageIndex)
+                        selectedPages.clear()
                         if (!removed.isRecycled) removed.recycle()
                         updateStatus()
                     }
@@ -607,7 +626,7 @@ class MainActivity : ComponentActivity() {
                 setTextColor(Color.rgb(210, 65, 65))
                 gravity = Gravity.END
                 setPadding(0, dp(8), 0, 0)
-                setOnClickListener { pages.forEach { if (!it.isRecycled) it.recycle() }; pages.clear(); pageNames.clear(); lastPdfUri = null; updateStatus() }
+                setOnClickListener { pages.forEach { if (!it.isRecycled) it.recycle() }; pages.clear(); pageNames.clear(); selectedPages.clear(); lastPdfUri = null; updateStatus() }
             }
             previewArea.addView(clear)
         }
@@ -1193,7 +1212,7 @@ class MainActivity : ComponentActivity() {
                 canvas.drawBitmap(bitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 val bylinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.rgb(130, 140, 155)
-                    textSize = 18f
+                    textSize = 12f
                     textAlign = Paint.Align.CENTER
                 }
                 canvas.drawText("BY HAMZA SHABBIR", pageWidth / 2f, pageHeight - 34f, bylinePaint)
@@ -1230,6 +1249,25 @@ class MainActivity : ComponentActivity() {
             shareUri(uri, "Share your scanned PDF")
         } catch (e: Exception) {
             toast("PDF error: ${e.message}")
+        }
+    }
+
+    private fun shareSelectedPages() {
+        val indices = selectedPages.filter { it in pages.indices }.sorted()
+        if (indices.isEmpty()) {
+            toast("Select one or more documents first using the checkboxes.")
+            return
+        }
+        try {
+            val chosen = indices.map { pages[it] }
+            val baseName = pageNames.getOrNull(indices.first()) ?: "Scanned_Document"
+            val name = if (indices.size == 1) baseName else baseName + "_Combined_" + indices.size + "_Pages"
+            val uri = savePdfToDownloads(chosen, name)
+            lastPdfUri = uri
+            toast(indices.size.toString() + " selected page(s) ready to send")
+            shareUri(uri, "Send selected documents via WhatsApp or another app")
+        } catch (e: Exception) {
+            toast("Unable to prepare selected documents: " + (e.localizedMessage ?: "please try again"))
         }
     }
 
