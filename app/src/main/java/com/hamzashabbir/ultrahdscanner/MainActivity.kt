@@ -914,7 +914,7 @@ class MainActivity : ComponentActivity() {
                 val scale = minOf(maxW / bitmap.width, maxH / bitmap.height)
                 val w = bitmap.width * scale
                 val h = bitmap.height * scale
-                val dst = RectF((595 - w) / 2, topForDocument, (595 + w) / 2, topForDocument + h)
+                val dst = RectF((pageWidth - w) / 2f, topForDocument, (pageWidth + w) / 2f, topForDocument + h)
                 canvas.drawBitmap(bitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 pdf.finishPage(page)
             }
