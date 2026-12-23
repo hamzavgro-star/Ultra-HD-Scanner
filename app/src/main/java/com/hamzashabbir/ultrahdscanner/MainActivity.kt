@@ -460,8 +460,13 @@ class MainActivity : ComponentActivity() {
             val w = original.width - x - (original.width * right / 100).coerceAtMost(original.width / 3)
             val h = original.height - y - (original.height * bottom / 100).coerceAtMost(original.height / 3)
             if (w > 10 && h > 10) {
-                previewBitmap = Bitmap.createBitmap(original, x, y, w, h)
-                image.setImageBitmap(previewBitmap)
+                val previousPreview = previewBitmap
+                val nextPreview = Bitmap.createBitmap(original, x, y, w, h)
+                previewBitmap = nextPreview
+                image.setImageBitmap(nextPreview)
+                if (previousPreview !== original && previousPreview !== nextPreview && !previousPreview.isRecycled) {
+                    previousPreview.recycle()
+                }
             }
         }
         fun cropControl(title: String, update: (Int) -> Unit) {
@@ -484,7 +489,12 @@ class MainActivity : ComponentActivity() {
             text = "AUTO DETECT & STRAIGHTEN"
             isAllCaps = false
             textSize = 12f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(blue)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setOnClickListener {
+                isEnabled = false
+                text = "DETECTING EDGES..."
                 val corrected = ScannerVision.autoCrop(original)
                 if (corrected != null) {
                     pages[index] = corrected
@@ -492,7 +502,11 @@ class MainActivity : ComponentActivity() {
                     activeDialog?.dismiss()
                     updateStatus()
                     toast("Document edges corrected")
-                } else toast("Document edges not found clearly. Adjust crop manually.")
+                } else {
+                    isEnabled = true
+                    text = "AUTO DETECT & STRAIGHTEN"
+                    toast("Document edges not found clearly. Adjust crop manually.")
+                }
             }
         }
         panel.addView(autoDetectButton, matchWrap(dp(6)))
@@ -506,6 +520,9 @@ class MainActivity : ComponentActivity() {
                 isAllCaps = false
                 textSize = 10f
                 setPadding(dp(5), dp(4), dp(5), dp(4))
+                setTextColor(blue)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(235, 243, 255))
                 setOnClickListener {
                     if (index in pages.indices) {
                         activeDialog?.dismiss()
