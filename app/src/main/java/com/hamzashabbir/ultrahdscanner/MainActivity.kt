@@ -19,6 +19,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.SeekBar
+import android.app.AlertDialog
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -258,6 +261,7 @@ class MainActivity : ComponentActivity() {
                     clipToOutline = true
                 }
                 row.addView(thumb, LinearLayout.LayoutParams(dp(48), dp(58)))
+                thumb.setOnClickListener { openEditor(pages.size - pages.takeLast(4).size + index) }
                 val text = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), 0, 0, 0)
@@ -326,6 +330,101 @@ class MainActivity : ComponentActivity() {
         source.recycle()
         updateStatus()
         toast("Black & white filter applied")
+    }
+
+
+    private fun openEditor(index: Int) {
+        if (index !in pages.indices) return
+        val original = pages[index]
+        var left = 0
+        var top = 0
+        var right = 0
+        var bottom = 0
+        var previewBitmap: Bitmap = original
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageBitmap(original)
+            adjustViewBounds = true
+        }
+        panel.addView(image, LinearLayout.LayoutParams(-1, dp(300)))
+        fun refreshCrop() {
+            val x = (original.width * left / 100).coerceAtMost(original.width / 3)
+            val y = (original.height * top / 100).coerceAtMost(original.height / 3)
+            val w = original.width - x - (original.width * right / 100).coerceAtMost(original.width / 3)
+            val h = original.height - y - (original.height * bottom / 100).coerceAtMost(original.height / 3)
+            if (w > 10 && h > 10) {
+                previewBitmap = Bitmap.createBitmap(original, x, y, w, h)
+                image.setImageBitmap(previewBitmap)
+            }
+        }
+        fun cropControl(title: String, update: (Int) -> Unit) {
+            panel.addView(label(title, 11f, muted, true))
+            panel.addView(SeekBar(this).apply {
+                max = 25
+                progress = 0
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                        update(value)
+                        refreshCrop()
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                })
+            })
+        }
+        cropControl("CROP LEFT") { left = it }
+        cropControl("CROP TOP") { top = it }
+        cropControl("CROP RIGHT") { right = it }
+        cropControl("CROP BOTTOM") { bottom = it }
+        val scroll = ScrollView(this).apply { addView(panel) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Edit scanned page")
+            .setView(scroll)
+            .setPositiveButton("APPLY CROP") { _, _ ->
+                if (previewBitmap !== original) {
+                    pages[index] = previewBitmap
+                    if (original !== previewBitmap) original.recycle()
+                    updateStatus()
+                }
+            }
+            .setNeutralButton("AUTO ENHANCE") { _, _ ->
+                pages[index] = enhanceBitmap(pages[index])
+                updateStatus()
+                openEditor(index)
+            }
+            .setNegativeButton("CLOSE", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "AUTO ENHANCE") { _, _ ->
+                pages[index] = enhanceBitmap(pages[index])
+                updateStatus()
+                dialog.dismiss()
+                openEditor(index)
+            }
+        }
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94).toInt(), -2)
+    }
+
+    private fun enhanceBitmap(source: Bitmap): Bitmap {
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val matrix = ColorMatrix(floatArrayOf(
+                1.22f, 0f, 0f, 0f, 8f,
+                0f, 1.22f, 0f, 0f, 8f,
+                0f, 0f, 1.22f, 0f, 8f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            colorFilter = ColorMatrixColorFilter(matrix)
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        source.recycle()
+        return output
     }
 
     private fun openCamera() {
