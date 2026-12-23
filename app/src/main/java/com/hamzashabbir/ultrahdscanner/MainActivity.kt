@@ -416,17 +416,36 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun persistPages() {
+        // Write a complete new snapshot first. Only replace the previous scans
+        // after every page has been encoded successfully, so interruption cannot
+        // leave the user with an empty or half-written document set.
+        val root = filesDir
+        val folder = java.io.File(root, "scans")
+        val staging = java.io.File(root, "scans_staging")
+        val backup = java.io.File(root, "scans_backup")
         try {
-            val folder = java.io.File(filesDir, "scans")
-            if (!folder.exists()) folder.mkdirs()
-            folder.listFiles()?.filter { it.extension.equals("jpg", true) }?.forEach { it.delete() }
+            if (staging.exists()) staging.deleteRecursively()
+            if (!staging.mkdirs()) error("Unable to prepare scan storage")
             pages.forEachIndexed { index, bitmap ->
-                java.io.FileOutputStream(java.io.File(folder, "page_$index.jpg")).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
+                val target = java.io.File(staging, "page_$index.jpg")
+                java.io.FileOutputStream(target).use { out ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)) {
+                        error("Unable to encode page ${index + 1}")
+                    }
+                    out.fd.sync()
                 }
             }
+            if (backup.exists()) backup.deleteRecursively()
+            if (folder.exists() && !folder.renameTo(backup)) error("Unable to preserve previous scans")
+            if (!staging.renameTo(folder)) {
+                if (backup.exists()) backup.renameTo(folder)
+                error("Unable to commit saved scans")
+            }
+            if (backup.exists()) backup.deleteRecursively()
         } catch (_: Exception) {
-            toast("Could not save the latest scan changes")
+            if (!folder.exists() && backup.exists()) backup.renameTo(folder)
+            if (staging.exists()) staging.deleteRecursively()
+            toast("Could not save the latest scan changes. Your previous saved pages were preserved.")
         }
     }
 
@@ -794,6 +813,27 @@ class MainActivity : ComponentActivity() {
     // background estimate, whiten paper while retaining ink, then apply mild
     // luminance sharpening. This is an original implementation, not CamScanner code.
     private fun enhanceBitmap(source: Bitmap): Bitmap {
+        // The pure-Kotlin fallback uses several pixel buffers and an integral
+        // image. Work at a bounded size on devices where OpenCV is unavailable
+        // to avoid allocating hundreds of megabytes for a high-resolution scan.
+        val longestSide = maxOf(source.width, source.height)
+        if (longestSide > 1800) {
+            val scale = 1800f / longestSide
+            val small = Bitmap.createScaledBitmap(
+                source,
+                (source.width * scale).toInt().coerceAtLeast(1),
+                (source.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+            return try {
+                val enhancedSmall = enhanceBitmap(small)
+                Bitmap.createScaledBitmap(enhancedSmall, source.width, source.height, true).also {
+                    if (enhancedSmall !== small && !enhancedSmall.isRecycled) enhancedSmall.recycle()
+                }
+            } finally {
+                if (!small.isRecycled) small.recycle()
+            }
+        }
         val width = source.width
         val height = source.height
         val count = width * height
