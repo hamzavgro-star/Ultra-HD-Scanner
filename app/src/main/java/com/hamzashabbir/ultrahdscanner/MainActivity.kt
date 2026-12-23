@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                         BitmapFactory.decodeStream(it, null, bounds)
                     }
                     var sample = 1
-                    while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 2400) sample *= 2
+                    while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
                     val bitmap = contentResolver.openInputStream(page.imageUri)?.use {
                         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
                     }
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.absolutePath, bounds)
                 var sample = 1
-                while (bounds.outWidth / sample > 2200 || bounds.outHeight / sample > 2200) sample *= 2
+                while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
                 val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
                 if (bitmap != null) {
                     val detected = ScannerVision.autoCrop(bitmap)
@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 var sample = 1
-                while (bounds.outWidth / sample > 2200 || bounds.outHeight / sample > 2200) sample *= 2
+                while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
                 val bitmap = contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
                 }
@@ -346,7 +346,7 @@ class MainActivity : ComponentActivity() {
             folder.listFiles()?.filter { it.extension.equals("jpg", true) }?.forEach { it.delete() }
             pages.forEachIndexed { index, bitmap ->
                 java.io.FileOutputStream(java.io.File(folder, "page_$index.jpg")).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
                 }
             }
         } catch (_: Exception) {
