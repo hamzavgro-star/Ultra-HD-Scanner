@@ -32,6 +32,10 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : ComponentActivity() {
     private val pages = mutableListOf<Bitmap>()
@@ -98,9 +102,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ScannerVision.initialize()
+        // Draw safely around Android system bars: app controls never sit beneath
+        // the status bar, gesture handle, or three-button navigation area.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = navy
         window.navigationBarColor = Color.WHITE
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -215,7 +222,17 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
         })
         root.addView(bottom, matchWrap())
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            // Insets become real padding inside the app's own bounds, keeping the
+            // scroll area and fixed Share PDF action clear of all phone controls.
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
         updateStatus()
     }
 
