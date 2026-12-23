@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
         val search = android.widget.EditText(this).apply {
             hint = "Search documents"
             textSize = 13f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(14), 0, dp(12), 0)
             background = rounded(Color.WHITE, 1, Color.rgb(228, 233, 241), 0, 0, 22)
             setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
