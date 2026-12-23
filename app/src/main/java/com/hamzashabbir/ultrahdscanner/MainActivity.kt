@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var previewArea: LinearLayout
     private var cameraFile: java.io.File? = null
     private var lastPdfUri: Uri? = null
+    private val imageExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val navy = Color.rgb(12, 25, 48)
     private val blue = Color.rgb(37, 99, 235)
@@ -528,17 +530,28 @@ class MainActivity : ComponentActivity() {
 
     private fun applyQuickFilter(index: Int, label: String, transform: (Bitmap) -> Bitmap) {
         if (index !in pages.indices) return
-        try {
-            val source = pages[index]
-            val output = transform(source)
-            if (output !== source) {
-                pages[index] = output
-                if (!source.isRecycled) source.recycle()
-                updateStatus()
-                toast("$label applied")
+        val source = pages[index]
+        if (source.isRecycled) return
+        toast("$label processing…")
+        imageExecutor.execute {
+            var output: Bitmap? = null
+            var failure: String? = null
+            try {
+                output = transform(source)
+            } catch (e: Exception) {
+                failure = e.localizedMessage ?: "please try again"
             }
-        } catch (e: Exception) {
-            toast("$label failed: ${e.localizedMessage ?: "please try again"}")
+            mainHandler.post {
+                if (output != null && output !== source && index in pages.indices && pages[index] === source && !source.isRecycled) {
+                    pages[index] = output!!
+                    source.recycle()
+                    updateStatus()
+                    toast("$label applied")
+                } else {
+                    if (output != null && output !== source && !output!!.isRecycled) output!!.recycle()
+                    if (failure != null) toast("$label failed: $failure")
+                }
+            }
         }
     }
 
@@ -701,17 +714,22 @@ class MainActivity : ComponentActivity() {
             setOnClickListener {
                 isEnabled = false
                 text = "DETECTING EDGES..."
-                val corrected = ScannerVision.autoCrop(original)
-                if (corrected != null) {
-                    pages[index] = corrected
-                    original.recycle()
-                    activeDialog?.dismiss()
-                    updateStatus()
-                    toast("Document edges corrected")
-                } else {
-                    isEnabled = true
-                    text = "AUTO DETECT & STRAIGHTEN"
-                    toast("Document edges not found clearly. Adjust crop manually.")
+                imageExecutor.execute {
+                    val corrected = ScannerVision.autoCrop(original)
+                    mainHandler.post {
+                        if (corrected != null && index in pages.indices && pages[index] === original && !original.isRecycled) {
+                            pages[index] = corrected
+                            original.recycle()
+                            activeDialog?.dismiss()
+                            updateStatus()
+                            toast("Document edges corrected")
+                        } else {
+                            corrected?.takeIf { !it.isRecycled }?.recycle()
+                            isEnabled = true
+                            text = "AUTO DETECT & STRAIGHTEN"
+                            toast("Document edges not found clearly. Adjust crop manually.")
+                        }
+                    }
                 }
             }
         }
@@ -742,12 +760,7 @@ class MainActivity : ComponentActivity() {
                 setOnClickListener {
                     if (index in pages.indices) {
                         activeDialog?.dismiss()
-                        val old = pages[index]
-                        val changed = transform(old)
-                        pages[index] = changed
-                        if (changed !== old) old.recycle()
-                        updateStatus()
-                        openEditor(index)
+                        applyQuickFilter(index, title) { transform(it) }
                     }
                 }
             }, LinearLayout.LayoutParams(dp(112), dp(46)).apply {
@@ -793,10 +806,8 @@ class MainActivity : ComponentActivity() {
         activeDialog = dialog
         dialog.setOnShowListener {
             dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "AUTO ENHANCE") { _, _ ->
-                pages[index] = ScannerVision.enhance(pages[index]) ?: enhanceBitmap(pages[index])
-                updateStatus()
                 dialog.dismiss()
-                openEditor(index)
+                applyQuickFilter(index, "Auto enhance") { ScannerVision.enhance(it) ?: enhanceBitmap(it) }
             }
         }
         dialog.setOnDismissListener {
