@@ -454,43 +454,81 @@ class MainActivity : ComponentActivity() {
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94).toInt(), -2)
     }
 
+    // Document-oriented enhancement: compensate uneven lighting using a local
+    // background estimate, whiten paper while retaining ink, then apply mild
+    // luminance sharpening. This is an original implementation, not CamScanner code.
     private fun enhanceBitmap(source: Bitmap): Bitmap {
         val width = source.width
         val height = source.height
-        val pixels = IntArray(width * height)
+        val count = width * height
+        val pixels = IntArray(count)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
-        val histogram = IntArray(256)
-        for (pixel in pixels) {
-            val y = (Color.red(pixel) * 0.299 + Color.green(pixel) * 0.587 + Color.blue(pixel) * 0.114).toInt().coerceIn(0, 255)
-            histogram[y]++
+
+        // Integral image makes local paper/illumination estimation O(1) per pixel.
+        val stride = width + 1
+        val integral = LongArray((width + 1) * (height + 1))
+        for (y in 1..height) {
+            var rowSum = 0L
+            val srcRow = (y - 1) * width
+            val dstRow = y * stride
+            val prevRow = (y - 1) * stride
+            for (x in 1..width) {
+                val p = pixels[srcRow + x - 1]
+                val lum = (Color.red(p) * 299L + Color.green(p) * 587L + Color.blue(p) * 114L) / 1000L
+                rowSum += lum
+                integral[dstRow + x] = integral[prevRow + x] + rowSum
+            }
         }
-        val lowTarget = (pixels.size * 0.02).toInt()
-        val highTarget = (pixels.size * 0.985).toInt()
-        var cumulative = 0
-        var low = 0
-        var high = 255
-        for (i in 0..255) {
-            cumulative += histogram[i]
-            if (cumulative >= lowTarget) { low = i; break }
+
+        val corrected = IntArray(count)
+        val radius = (minOf(width, height) / 55).coerceIn(12, 34)
+        for (y in 0 until height) {
+            val y0 = (y - radius).coerceAtLeast(0)
+            val y1 = (y + radius + 1).coerceAtMost(height)
+            for (x in 0 until width) {
+                val x0 = (x - radius).coerceAtLeast(0)
+                val x1 = (x + radius + 1).coerceAtMost(width)
+                val area = (x1 - x0) * (y1 - y0)
+                val sum = integral[y1 * stride + x1] - integral[y0 * stride + x1] -
+                    integral[y1 * stride + x0] + integral[y0 * stride + x0]
+                val localPaper = (sum / area).toInt().coerceAtLeast(65)
+                val p = pixels[y * width + x]
+                val r = Color.red(p); val g = Color.green(p); val b = Color.blue(p)
+                val lum = (r * 299 + g * 587 + b * 114) / 1000
+                // Normalize paper toward white without flattening dark text.
+                val targetLum = (lum * 232f / localPaper).toInt().coerceIn(0, 255)
+                val scale = if (lum < 8) 1f else (targetLum.toFloat() / lum).coerceIn(0.72f, 3.2f)
+                val nr = (r * scale).toInt().coerceIn(0, 255)
+                val ng = (g * scale).toInt().coerceIn(0, 255)
+                val nb = (b * scale).toInt().coerceIn(0, 255)
+                corrected[y * width + x] = Color.rgb(nr, ng, nb)
+            }
         }
-        cumulative = 0
-        for (i in 0..255) {
-            cumulative += histogram[i]
-            if (cumulative >= highTarget) { high = i; break }
-        }
-        val range = (high - low).coerceAtLeast(1)
-        for (i in pixels.indices) {
-            val p = pixels[i]
-            fun stretch(v: Int) = (((v - low) * 255f / range).toInt()).coerceIn(0, 255)
-            var red = stretch(Color.red(p))
-            var green = stretch(Color.green(p))
-            var blue = stretch(Color.blue(p))
-            val luminance = (red * 0.299 + green * 0.587 + blue * 0.114).toInt()
-            if (luminance > 238) { red = 255; green = 255; blue = 255 }
-            pixels[i] = Color.argb(Color.alpha(p), red, green, blue)
+
+        // Gentle unsharp mask on luminance, keeping original colour information.
+        val output = IntArray(count)
+        for (y in 0 until height) {
+            val ym = (y - 1).coerceAtLeast(0)
+            val yp = (y + 1).coerceAtMost(height - 1)
+            for (x in 0 until width) {
+                val xm = (x - 1).coerceAtLeast(0)
+                val xp = (x + 1).coerceAtMost(width - 1)
+                val i = y * width + x
+                val p = corrected[i]
+                val r = Color.red(p); val g = Color.green(p); val b = Color.blue(p)
+                val center = (r * 299 + g * 587 + b * 114) / 1000
+                fun yAt(xx: Int, yy: Int): Int {
+                    val q = corrected[yy * width + xx]
+                    return (Color.red(q) * 299 + Color.green(q) * 587 + Color.blue(q) * 114) / 1000
+                }
+                val blur = (yAt(xm, y) + yAt(xp, y) + yAt(x, ym) + yAt(x, yp)) / 4
+                val sharp = (center + (center - blur) * 0.28f).toInt().coerceIn(0, 255)
+                val delta = sharp - center
+                output[i] = Color.rgb((r + delta).coerceIn(0,255), (g + delta).coerceIn(0,255), (b + delta).coerceIn(0,255))
+            }
         }
         return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-            it.setPixels(pixels, 0, width, 0, 0, width, height)
+            it.setPixels(output, 0, width, 0, 0, width, height)
         }
     }
 
