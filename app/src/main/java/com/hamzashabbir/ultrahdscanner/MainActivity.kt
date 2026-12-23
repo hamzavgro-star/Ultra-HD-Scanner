@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
             background = rounded(Color.rgb(30, 55, 91), 0, 0, 0, 0, 20)
         })
         header.addView(brandRow)
-        val welcome = label("Your documents,\ncrystal clear.", 27f, Color.WHITE, true)
+        val welcome = label("Every page,\ncrystal clear.", 27f, Color.WHITE, true)
         welcome.setPadding(0, dp(25), 0, dp(5))
         header.addView(welcome)
         header.addView(label("Scan • Enhance • Save as PDF", 13f, Color.rgb(183, 197, 219), false))
@@ -211,7 +211,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(2), 0, dp(10))
         }
         recentHeader.addView(label("Your documents", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        recentHeader.addView(label("RECENT • ${pages.size}", 10f, blue, true))
+        recentHeader.addView(label("RECENT SCANS", 10f, blue, true))
         content.addView(recentHeader)
         val recentCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -390,7 +390,7 @@ class MainActivity : ComponentActivity() {
                 setTextColor(Color.rgb(210, 65, 65))
                 gravity = Gravity.END
                 setPadding(0, dp(8), 0, 0)
-                setOnClickListener { pages.clear(); updateStatus() }
+                setOnClickListener { pages.forEach { if (!it.isRecycled) it.recycle() }; pages.clear(); lastPdfUri = null; updateStatus() }
             }
             previewArea.addView(clear)
         }
