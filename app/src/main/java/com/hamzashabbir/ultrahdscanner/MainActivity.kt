@@ -387,6 +387,38 @@ class MainActivity : ComponentActivity() {
                 })
             })
         }
+        var activeDialog: AlertDialog? = null
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun applyFilter(title: String, transform: (Bitmap) -> Bitmap) {
+            filterRow.addView(Button(this).apply {
+                text = title
+                isAllCaps = false
+                textSize = 10f
+                setPadding(dp(5), dp(4), dp(5), dp(4))
+                setOnClickListener {
+                    if (index in pages.indices) {
+                        activeDialog?.dismiss()
+                        val old = pages[index]
+                        val changed = transform(old)
+                        pages[index] = changed
+                        if (changed !== old) old.recycle()
+                        updateStatus()
+                        openEditor(index)
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginEnd = dp(3)
+            })
+        }
+        applyFilter("AUTO") { enhanceBitmap(it) }
+        applyFilter("MAGIC COLOR") { magicColorBitmap(it) }
+        applyFilter("B&W") { blackWhiteBitmap(it) }
+        applyFilter("ORIGINAL") { it.copy(Bitmap.Config.ARGB_8888, false) }
+        panel.addView(label("DOCUMENT FILTERS", 11f, muted, true))
+        panel.addView(filterRow, matchWrap(dp(4)))
         cropControl("CROP LEFT") { left = it }
         cropControl("CROP TOP") { top = it }
         cropControl("CROP RIGHT") { right = it }
@@ -409,7 +441,7 @@ class MainActivity : ComponentActivity() {
             }
             .setNegativeButton("CLOSE", null)
             .create()
-        dialog.setOnShowListener {
+        activeDialog = dialog\n        dialog.setOnShowListener {
             dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "AUTO ENHANCE") { _, _ ->
                 pages[index] = enhanceBitmap(pages[index])
                 updateStatus()
@@ -422,20 +454,101 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enhanceBitmap(source: Bitmap): Bitmap {
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(output)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            val matrix = ColorMatrix(floatArrayOf(
-                1.22f, 0f, 0f, 0f, 8f,
-                0f, 1.22f, 0f, 0f, 8f,
-                0f, 0f, 1.22f, 0f, 8f,
-                0f, 0f, 0f, 1f, 0f
-            ))
-            colorFilter = ColorMatrixColorFilter(matrix)
+        val width = source.width
+        val height = source.height
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        val histogram = IntArray(256)
+        for (pixel in pixels) {
+            val y = (Color.red(pixel) * 0.299 + Color.green(pixel) * 0.587 + Color.blue(pixel) * 0.114).toInt().coerceIn(0, 255)
+            histogram[y]++
         }
-        canvas.drawBitmap(source, 0f, 0f, paint)
-        source.recycle()
-        return output
+        val lowTarget = (pixels.size * 0.02).toInt()
+        val highTarget = (pixels.size * 0.985).toInt()
+        var cumulative = 0
+        var low = 0
+        var high = 255
+        for (i in 0..255) {
+            cumulative += histogram[i]
+            if (cumulative >= lowTarget) { low = i; break }
+        }
+        cumulative = 0
+        for (i in 0..255) {
+            cumulative += histogram[i]
+            if (cumulative >= highTarget) { high = i; break }
+        }
+        val range = (high - low).coerceAtLeast(1)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            fun stretch(v: Int) = (((v - low) * 255f / range).toInt()).coerceIn(0, 255)
+            var red = stretch(Color.red(p))
+            var green = stretch(Color.green(p))
+            var blue = stretch(Color.blue(p))
+            val luminance = (red * 0.299 + green * 0.587 + blue * 0.114).toInt()
+            if (luminance > 238) { red = 255; green = 255; blue = 255 }
+            pixels[i] = Color.argb(Color.alpha(p), red, green, blue)
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            it.setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+
+    private fun magicColorBitmap(source: Bitmap): Bitmap {
+        val width = source.width
+        val height = source.height
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val r = Color.red(p); val g = Color.green(p); val b = Color.blue(p)
+            val y = (0.299 * r + 0.587 * g + 0.114 * b).toInt()
+            val lift = if (y > 175) ((y - 175) * 0.9).toInt() else 0
+            val contrast = 1.12f
+            fun adjust(v: Int) = (((v - 128) * contrast + 128 + lift).toInt()).coerceIn(0, 255)
+            pixels[i] = Color.argb(Color.alpha(p), adjust(r), adjust(g), adjust(b))
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            it.setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+
+    private fun blackWhiteBitmap(source: Bitmap): Bitmap {
+        val width = source.width
+        val height = source.height
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        val histogram = IntArray(256)
+        var sum = 0L
+        for (p in pixels) {
+            val y = (Color.red(p) * 0.299 + Color.green(p) * 0.587 + Color.blue(p) * 0.114).toInt().coerceIn(0, 255)
+            histogram[y]++
+            sum += y
+        }
+        var backgroundSum = 0L
+        var backgroundWeight = 0
+        var bestVariance = -1.0
+        var threshold = 160
+        val total = pixels.size
+        for (t in 0..255) {
+            backgroundWeight += histogram[t]
+            if (backgroundWeight == 0) continue
+            val foregroundWeight = total - backgroundWeight
+            if (foregroundWeight == 0) break
+            backgroundSum += t.toLong() * histogram[t]
+            val meanBackground = backgroundSum.toDouble() / backgroundWeight
+            val meanForeground = (sum - backgroundSum).toDouble() / foregroundWeight
+            val variance = backgroundWeight.toDouble() * foregroundWeight * (meanBackground - meanForeground) * (meanBackground - meanForeground)
+            if (variance > bestVariance) { bestVariance = variance; threshold = t }
+        }
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val y = (Color.red(p) * 0.299 + Color.green(p) * 0.587 + Color.blue(p) * 0.114).toInt()
+            val value = if (y > threshold) 255 else 0
+            pixels[i] = Color.rgb(value, value, value)
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            it.setPixels(pixels, 0, width, 0, 0, width, height)
+        }
     }
 
     private fun openCamera() {
