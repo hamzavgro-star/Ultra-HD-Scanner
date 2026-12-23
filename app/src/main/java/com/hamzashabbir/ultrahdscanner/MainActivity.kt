@@ -180,7 +180,21 @@ class MainActivity : ComponentActivity() {
         val welcome = label("Every page,\ncrystal clear.", 27f, Color.WHITE, true)
         welcome.setPadding(0, dp(25), 0, dp(5))
         header.addView(welcome)
-        header.addView(label("Scan • Enhance • Save as PDF", 13f, Color.rgb(183, 197, 219), false))
+        header.addView(label("Professional document capture & PDF tools", 13f, Color.rgb(183, 197, 219), false))
+        val featureStrip = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = rounded(Color.rgb(22, 43, 73), 1, Color.rgb(47, 72, 108), 0, 0, 13)
+        }
+        listOf("HD ENHANCE", "AUTO CROP", "PDF EXPORT").forEachIndexed { i, item ->
+            featureStrip.addView(label(item, 9f, Color.rgb(207, 224, 248), true).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (i < 2) featureStrip.addView(View(this).apply {
+                setBackgroundColor(Color.rgb(66, 91, 126))
+            }, LinearLayout.LayoutParams(dp(1), dp(18)))
+        }
+        header.addView(featureStrip, matchWrap(dp(17)))
         content.addView(header, matchWrap())
 
         // Scan action hero
