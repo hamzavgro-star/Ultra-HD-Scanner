@@ -400,6 +400,22 @@ class MainActivity : ComponentActivity() {
             })
         }
         var activeDialog: AlertDialog? = null
+        val autoDetectButton = Button(this).apply {
+            text = "AUTO DETECT & STRAIGHTEN"
+            isAllCaps = false
+            textSize = 12f
+            setOnClickListener {
+                val corrected = ScannerVision.autoCrop(original)
+                if (corrected != null) {
+                    pages[index] = corrected
+                    original.recycle()
+                    activeDialog?.dismiss()
+                    updateStatus()
+                    toast("Document edges corrected")
+                } else toast("Document edges not found clearly. Adjust crop manually.")
+            }
+        }
+        panel.addView(autoDetectButton, matchWrap(dp(6)))
         val filterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
