@@ -50,6 +50,37 @@ class MainActivity : ComponentActivity() {
     private val ink = Color.rgb(27, 39, 59)
     private val paper = Color.rgb(246, 248, 252)
 
+    // Google ML Kit Document Scanner supplies a complete capture, edge detection,
+    // perspective crop, multi-page review and document filter flow.
+    private val documentScannerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val scan = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+                .fromActivityResultIntent(result.data)
+            val scannedPages = scan?.pages.orEmpty()
+            var added = 0
+            scannedPages.forEach { page ->
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(page.imageUri)?.use {
+                        BitmapFactory.decodeStream(it, null, bounds)
+                    }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 2400) sample *= 2
+                    val bitmap = contentResolver.openInputStream(page.imageUri)?.use {
+                        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                    }
+                    if (bitmap != null) { pages.add(bitmap); added++ }
+                } catch (_: Exception) { }
+            }
+            updateStatus()
+            toast(if (added > 0) "$added scanned page(s) added" else "No scanned pages were returned")
+        } else if (result.resultCode != RESULT_CANCELED) {
+            toast("Document scan was not completed")
+        }
+    }
+
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = cameraFile
         if (ok && file != null && file.exists()) {
@@ -161,7 +192,7 @@ class MainActivity : ComponentActivity() {
         }
         val scanTitle = label("START SCANNING", 12f, muted, true)
         scanCard.addView(scanTitle)
-        val scanButton = actionTile("▣", "Scan with Camera", "Capture a document in HD", blue) { openCamera() }
+        val scanButton = actionTile("▣", "Scan with Camera", "Auto-detect • crop • enhance", blue) { openDocumentScanner() }
         scanCard.addView(scanButton, matchWrap(dp(16)))
         val secondaryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val galleryButton = smallAction("▧", "Gallery", "Import photos", Color.rgb(235, 243, 255), blue) {
@@ -632,6 +663,35 @@ class MainActivity : ComponentActivity() {
         }
         return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
             it.setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+
+    private fun openDocumentScanner() {
+        try {
+            val options = com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(true)
+                .setPageLimit(20)
+                .setResultFormats(
+                    com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_JPEG
+                )
+                .setScannerMode(
+                    com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_FULL
+                )
+                .build()
+            com.google.mlkit.vision.documentscanner.GmsDocumentScanning.getClient(options)
+                .getStartScanIntent(this)
+                .addOnSuccessListener { sender ->
+                    documentScannerLauncher.launch(
+                        androidx.activity.result.IntentSenderRequest.Builder(sender).build()
+                    )
+                }
+                .addOnFailureListener {
+                    toast("Document scanner unavailable. Opening camera instead.")
+                    openCamera()
+                }
+        } catch (_: Exception) {
+            toast("Document scanner unavailable. Opening camera instead.")
+            openCamera()
         }
     }
 
