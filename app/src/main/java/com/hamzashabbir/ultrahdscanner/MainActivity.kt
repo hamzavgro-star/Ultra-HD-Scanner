@@ -157,15 +157,14 @@ class MainActivity : ComponentActivity() {
             background = rounded(navy, 0, 0, 0, 0, 26)
         }
         val brandRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val logo = TextView(this).apply {
-            text = "U"
-            textSize = 25f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            background = rounded(blue, 0, 0, 0, 0, 16)
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_scanner_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(Color.rgb(20, 43, 78), 1, Color.rgb(53, 87, 137), 0, 0, 14)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            contentDescription = "Ultra HD Scanner logo"
         }
-        brandRow.addView(logo, LinearLayout.LayoutParams(dp(48), dp(48)))
+        brandRow.addView(logo, LinearLayout.LayoutParams(dp(52), dp(52)))
         val brandText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
@@ -190,7 +189,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = rounded(Color.WHITE, 1, Color.rgb(229, 235, 245), 0, 0, 22)
         }
-        val scanTitle = label("START SCANNING", 12f, muted, true)
+        val scanTitle = label("CREATE A NEW SCAN", 12f, muted, true)
         scanCard.addView(scanTitle)
         val scanButton = actionTile("▣", "Scan with Camera", "Auto-detect • crop • enhance", blue) { openDocumentScanner() }
         scanCard.addView(scanButton, matchWrap(dp(16)))
@@ -211,8 +210,8 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(2), 0, dp(10))
         }
-        recentHeader.addView(label("Recent scans", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        recentHeader.addView(label("MY DOCUMENTS", 10f, blue, true))
+        recentHeader.addView(label("Your documents", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        recentHeader.addView(label("RECENT • ${pages.size}", 10f, blue, true))
         content.addView(recentHeader)
         val recentCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -357,10 +356,11 @@ class MainActivity : ComponentActivity() {
                 val thumb = android.widget.ImageView(this).apply {
                     setImageBitmap(bitmap)
                     scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                    background = rounded(paper, 1, Color.LTGRAY, 0, 0, 8)
+                    background = rounded(paper, 1, Color.rgb(222, 229, 240), 0, 0, 9)
                     clipToOutline = true
+                    elevation = dp(2).toFloat()
                 }
-                row.addView(thumb, LinearLayout.LayoutParams(dp(48), dp(58)))
+                row.addView(thumb, LinearLayout.LayoutParams(dp(56), dp(68)))
                 thumb.setOnClickListener { openEditor(pages.size - pages.takeLast(4).size + index) }
                 val text = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -376,8 +376,10 @@ class MainActivity : ComponentActivity() {
                 }
                 tools.addView(toolButton("ROTATE") { rotatePage(pages.size - pages.takeLast(4).size + index) })
                 tools.addView(toolButton("B&W") { toggleGrayscale(pages.size - pages.takeLast(4).size + index) })
+                tools.addView(toolButton("EDIT") { openEditor(pages.size - pages.takeLast(4).size + index) })
                 tools.addView(toolButton("DELETE") {
-                    pages.removeAt(pages.size - pages.takeLast(4).size + index)
+                    val removed = pages.removeAt(pages.size - pages.takeLast(4).size + index)
+                    removed.recycle()
                     updateStatus()
                 })
                 previewArea.addView(tools)
@@ -554,6 +556,11 @@ class MainActivity : ComponentActivity() {
                 updateStatus()
                 dialog.dismiss()
                 openEditor(index)
+            }
+        }
+        dialog.setOnDismissListener {
+            if (previewBitmap !== original && (index !in pages.indices || previewBitmap !== pages[index])) {
+                previewBitmap.recycle()
             }
         }
         dialog.show()
