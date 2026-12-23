@@ -441,7 +441,8 @@ class MainActivity : ComponentActivity() {
             }
             .setNegativeButton("CLOSE", null)
             .create()
-        activeDialog = dialog\n        dialog.setOnShowListener {
+        activeDialog = dialog
+        dialog.setOnShowListener {
             dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "AUTO ENHANCE") { _, _ ->
                 pages[index] = enhanceBitmap(pages[index])
                 updateStatus()
