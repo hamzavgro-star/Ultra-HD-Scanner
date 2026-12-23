@@ -494,6 +494,16 @@ class MainActivity : ComponentActivity() {
         toast("Page rotated")
     }
 
+    private fun grayscaleBitmap(source: Bitmap): Bitmap {
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return output
+    }
+
     private fun toggleGrayscale(index: Int) {
         if (index !in pages.indices) return
         val source = pages[index]
@@ -563,14 +573,34 @@ class MainActivity : ComponentActivity() {
         var previewBitmap: Bitmap = original
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(8))
+            setPadding(dp(16), dp(14), dp(16), dp(18))
+            setBackgroundColor(Color.rgb(244, 247, 252))
+        }
+        val editorHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(2), dp(4), dp(12))
+        }
+        editorHeading.addView(label("DOCUMENT EDITOR", 11f, blue, true))
+        editorHeading.addView(label("Adjust • Enhance • Export", 19f, ink, true).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        panel.addView(editorHeading)
+        val previewStage = FrameLayout(this).apply {
+            background = rounded(navy, 0, 0, 0, 0, 18)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
         val image = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             setImageBitmap(original)
             adjustViewBounds = true
+            background = rounded(Color.WHITE, 1, Color.rgb(221, 228, 239), 0, 0, 8)
+            elevation = dp(3).toFloat()
         }
-        panel.addView(image, LinearLayout.LayoutParams(-1, dp(300)))
+        previewStage.addView(image, FrameLayout.LayoutParams(-1, dp(330)))
+        panel.addView(previewStage, matchWrap(dp(4)))
+        panel.addView(label("PREVIEW", 10f, muted, true).apply {
+            setPadding(dp(4), dp(12), 0, dp(7))
+        })
         fun refreshCrop() {
             val x = (original.width * left / 100).coerceAtMost(original.width / 3)
             val y = (original.height * top / 100).coerceAtMost(original.height / 3)
@@ -639,7 +669,7 @@ class MainActivity : ComponentActivity() {
         panel.addView(ocrButton, matchWrap(dp(6)))
         val filterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
         fun applyFilter(title: String, transform: (Bitmap) -> Bitmap) {
             filterRow.addView(Button(this).apply {
@@ -661,25 +691,33 @@ class MainActivity : ComponentActivity() {
                         openEditor(index)
                     }
                 }
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                marginEnd = dp(3)
+            }, LinearLayout.LayoutParams(dp(112), dp(46)).apply {
+                marginEnd = dp(8)
             })
         }
         applyFilter("AUTO") { ScannerVision.enhance(it) ?: enhanceBitmap(it) }
         applyFilter("MAGIC COLOR") { ScannerVision.magicColor(it) ?: magicColorBitmap(it) }
         applyFilter("B&W") { ScannerVision.blackWhite(it) ?: blackWhiteBitmap(it) }
         applyFilter("ORIGINAL") { it.copy(Bitmap.Config.ARGB_8888, false) }
-        panel.addView(label("DOCUMENT FILTERS", 11f, muted, true))
-        panel.addView(filterRow, matchWrap(dp(4)))
+        applyFilter("GRAY") { grayscaleBitmap(it) }
+        applyFilter("SHARP HD") { ScannerVision.enhance(it) ?: enhanceBitmap(it) }
+        panel.addView(label("PRO DOCUMENT FILTERS", 11f, muted, true).apply {
+            setPadding(dp(4), dp(12), 0, dp(7))
+        })
+        val filterScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(filterRow)
+        }
+        panel.addView(filterScroll, matchWrap(dp(2)))
         cropControl("CROP LEFT") { left = it }
         cropControl("CROP TOP") { top = it }
         cropControl("CROP RIGHT") { right = it }
         cropControl("CROP BOTTOM") { bottom = it }
         val scroll = ScrollView(this).apply { addView(panel) }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("EDIT DOCUMENT  •  PAGE ${index + 1}")
+            .setTitle("PAGE ${index + 1}  •  ULTRA HD EDITOR")
             .setView(scroll)
-            .setPositiveButton("APPLY CROP") { _, _ ->
+            .setPositiveButton("SAVE CHANGES") { _, _ ->
                 if (previewBitmap !== original) {
                     pages[index] = previewBitmap
                     if (original !== previewBitmap) original.recycle()
@@ -708,7 +746,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         dialog.show()
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94).toInt(), -2)
+        dialog.window?.setLayout(-1, -1)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.white)
     }
 
     // Document-oriented enhancement: compensate uneven lighting using a local
