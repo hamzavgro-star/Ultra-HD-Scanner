@@ -85,51 +85,84 @@ class MainActivity : ComponentActivity() {
 
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = cameraFile
+        cameraFile = null
         if (ok && file != null && file.exists()) {
-            try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, bounds)
-                var sample = 1
-                while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
-                val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-                if (bitmap != null) {
-                    val detected = ScannerVision.autoCrop(bitmap)
-                    val finalBitmap = detected ?: bitmap
-                    if (detected != null && detected !== bitmap) bitmap.recycle()
-                    pages.add(finalBitmap)
-                    updateStatus()
-                    toast(if (detected != null) "Document detected and perspective-corrected" else "Scan added • adjust crop in editor if needed")
-                } else toast("Camera image could not be read. Please try again.")
-            } catch (e: Exception) {
-                toast("Unable to load photo: ${e.localizedMessage ?: "unknown error"}")
-            } finally {
-                file.delete()
-                cameraFile = null
+            toast("Processing camera scan…")
+            imageExecutor.execute {
+                var bitmap: Bitmap? = null
+                var detected: Bitmap? = null
+                var failure: String? = null
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
+                    bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                    if (bitmap == null) error("Camera image could not be read")
+                    detected = ScannerVision.autoCrop(bitmap!!)
+                } catch (e: Exception) {
+                    failure = e.localizedMessage ?: "unknown error"
+                } finally {
+                    file.delete()
+                }
+                mainHandler.post {
+                    val original = bitmap
+                    val result = detected ?: original
+                    if (result != null && !isFinishing && !isDestroyed) {
+                        if (detected != null && original != null && detected !== original && !original.isRecycled) original.recycle()
+                        pages.add(result)
+                        updateStatus()
+                        toast(if (detected != null) "Document detected and perspective-corrected" else "Scan added • adjust crop in editor if needed")
+                    } else {
+                        if (detected != null && !detected!!.isRecycled) detected!!.recycle()
+                        if (original != null && !original.isRecycled) original.recycle()
+                        toast("Unable to load photo: ${failure ?: "please try again"}")
+                    }
+                }
             }
         } else {
             file?.delete()
-            cameraFile = null
             if (!ok) toast("Camera cancelled")
         }
     }
 
     private val gallery = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uris.forEach { uri ->
-            try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                var sample = 1
-                while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
-                val bitmap = contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        if (uris.isNotEmpty()) {
+            toast("Importing ${uris.size} image(s)…")
+            imageExecutor.execute {
+                val imported = ArrayList<Bitmap>()
+                uris.forEach { uri ->
+                    var bitmap: Bitmap? = null
+                    try {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        var sample = 1
+                        while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
+                        bitmap = contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                        }
+                        if (bitmap != null) {
+                            val detected = ScannerVision.autoCrop(bitmap!!)
+                            if (detected != null) {
+                                imported.add(detected)
+                                if (!bitmap!!.isRecycled) bitmap!!.recycle()
+                            } else imported.add(bitmap!!)
+                            bitmap = null
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        if (bitmap != null && !bitmap!!.isRecycled) bitmap!!.recycle()
+                    }
                 }
-                if (bitmap != null) {
-                    val detected = ScannerVision.autoCrop(bitmap)
-                    if (detected != null) { pages.add(detected); bitmap.recycle() } else pages.add(bitmap)
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        pages.addAll(imported)
+                        updateStatus()
+                        toast("${imported.size} image(s) imported")
+                    } else imported.forEach { if (!it.isRecycled) it.recycle() }
                 }
-            } catch (_: Exception) { }
+            }
         }
-        updateStatus()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
