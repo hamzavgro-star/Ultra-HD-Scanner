@@ -264,6 +264,7 @@ class MainActivity : ComponentActivity() {
         }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
+        restorePages()
         updateStatus()
     }
 
@@ -310,6 +311,34 @@ class MainActivity : ComponentActivity() {
         box.addView(label(title, 14f, ink, true).apply { setPadding(0, dp(5), 0, dp(1)) })
         box.addView(label(subtitle, 10f, muted, false))
         return box
+    }
+
+    private fun restorePages() {
+        val folder = java.io.File(filesDir, "scans")
+        if (!folder.exists()) return
+        folder.listFiles()?.filter { it.extension.equals("jpg", true) }
+            ?.sortedBy { it.nameWithoutExtension.substringAfter("page_", "0").toIntOrNull() ?: 0 }
+            ?.forEach { file ->
+                try {
+                    val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                    if (bitmap != null) pages.add(bitmap)
+                } catch (_: Exception) { }
+            }
+    }
+
+    private fun persistPages() {
+        try {
+            val folder = java.io.File(filesDir, "scans")
+            if (!folder.exists()) folder.mkdirs()
+            folder.listFiles()?.filter { it.extension.equals("jpg", true) }?.forEach { it.delete() }
+            pages.forEachIndexed { index, bitmap ->
+                java.io.FileOutputStream(java.io.File(folder, "page_$index.jpg")).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)
+                }
+            }
+        } catch (_: Exception) {
+            toast("Could not save the latest scan changes")
+        }
     }
 
     private fun updateStatus() {
@@ -363,6 +392,7 @@ class MainActivity : ComponentActivity() {
             }
             previewArea.addView(clear)
         }
+        persistPages()
     }
 
     private fun toolButton(title: String, action: () -> Unit): TextView =
