@@ -600,7 +600,6 @@ class MainActivity : ComponentActivity() {
                     gravity = Gravity.END or Gravity.CENTER_VERTICAL
                     setPadding(0, 0, 0, dp(8))
                 }
-                val pageIndex = pages.size - pages.takeLast(4).size + index
                 tools.tag = "Scanned page $displayPageNumber"
                 tools.addView(toolButton("ROTATE") { rotatePage(pageIndex) })
                 tools.addView(toolButton("HD") { applyQuickFilter(pageIndex, "HD Enhance") { ScannerVision.enhance(it) ?: enhanceBitmap(it) } })
