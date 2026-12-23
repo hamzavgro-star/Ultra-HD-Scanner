@@ -388,13 +388,18 @@ class MainActivity : ComponentActivity() {
                     gravity = Gravity.END or Gravity.CENTER_VERTICAL
                     setPadding(0, 0, 0, dp(8))
                 }
-                tools.addView(toolButton("ROTATE") { rotatePage(pages.size - pages.takeLast(4).size + index) })
-                tools.addView(toolButton("B&W") { toggleGrayscale(pages.size - pages.takeLast(4).size + index) })
-                tools.addView(toolButton("EDIT") { openEditor(pages.size - pages.takeLast(4).size + index) })
+                val pageIndex = pages.size - pages.takeLast(4).size + index
+                tools.addView(toolButton("ROTATE") { rotatePage(pageIndex) })
+                tools.addView(toolButton("HD") { applyQuickFilter(pageIndex, "HD Enhance") { ScannerVision.enhance(it) ?: enhanceBitmap(it) } })
+                tools.addView(toolButton("B&W") { applyQuickFilter(pageIndex, "Black & white") { ScannerVision.blackWhite(it) ?: blackWhiteBitmap(it) } })
+                tools.addView(toolButton("OCR") { extractTextFromPage(pageIndex) })
+                tools.addView(toolButton("EDIT") { openEditor(pageIndex) })
                 tools.addView(toolButton("DELETE") {
-                    val removed = pages.removeAt(pages.size - pages.takeLast(4).size + index)
-                    removed.recycle()
-                    updateStatus()
+                    if (pageIndex in pages.indices) {
+                        val removed = pages.removeAt(pageIndex)
+                        if (!removed.isRecycled) removed.recycle()
+                        updateStatus()
+                    }
                 })
                 previewArea.addView(tools)
             }
@@ -422,6 +427,22 @@ class MainActivity : ComponentActivity() {
             isFocusable = true
             setOnClickListener { action() }
         }
+
+    private fun applyQuickFilter(index: Int, label: String, transform: (Bitmap) -> Bitmap) {
+        if (index !in pages.indices) return
+        try {
+            val source = pages[index]
+            val output = transform(source)
+            if (output !== source) {
+                pages[index] = output
+                if (!source.isRecycled) source.recycle()
+                updateStatus()
+                toast("$label applied")
+            }
+        } catch (e: Exception) {
+            toast("$label failed: ${e.localizedMessage ?: "please try again"}")
+        }
+    }
 
     private fun rotatePage(index: Int) {
         if (index !in pages.indices) return
@@ -855,38 +876,41 @@ class MainActivity : ComponentActivity() {
         try {
             val pdf = PdfDocument()
             pages.forEachIndexed { index, bitmap ->
-                val info = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
+                // A4 at 200 DPI: retain substantially more document detail than a
+                // low-resolution 595x842 page while keeping memory use practical.
+                val pageWidth = 1654
+                val pageHeight = 2339
+                val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
                 val page = pdf.startPage(info)
                 val canvas = page.canvas
-                // CamScanner-style compact brand mark integrated at the TOP of each document page.
-                // It is part of the page header, never a separate blank branding page.
+                // Brand mark is integrated into the top margin of every document page.
                 canvas.drawColor(Color.WHITE)
                 val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue }
-                canvas.drawRoundRect(RectF(24f, 18f, 54f, 48f), 7f, 7f, mark)
+                canvas.drawRoundRect(RectF(66f, 38f, 150f, 122f), 18f, 18f, mark)
                 val markText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.WHITE
-                    textSize = 21f
+                    textSize = 58f
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                     textAlign = Paint.Align.CENTER
                 }
-                canvas.drawText("U", 39f, 40f, markText)
+                canvas.drawText("U", 108f, 99f, markText)
                 val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = navy
-                    textSize = 15f
+                    textSize = 42f
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
-                canvas.drawText("ULTRA HD SCANNER", 64f, 31f, brandPaint)
+                canvas.drawText("ULTRA HD SCANNER", 178f, 78f, brandPaint)
                 val bylinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.rgb(112, 125, 148)
-                    textSize = 8f
+                    textSize = 24f
                 }
-                canvas.drawText("BY HAMZA SHABBIR", 64f, 43f, bylinePaint)
+                canvas.drawText("BY HAMZA SHABBIR", 178f, 112f, bylinePaint)
 
-                val margin = 24f
-                val topForDocument = 62f
-                val bottomMargin = 22f
-                val maxW = 595f - 2 * margin
-                val maxH = 842f - topForDocument - bottomMargin
+                val margin = 66f
+                val topForDocument = 150f
+                val bottomMargin = 60f
+                val maxW = pageWidth - 2 * margin
+                val maxH = pageHeight - topForDocument - bottomMargin
                 val scale = minOf(maxW / bitmap.width, maxH / bitmap.height)
                 val w = bitmap.width * scale
                 val h = bitmap.height * scale
