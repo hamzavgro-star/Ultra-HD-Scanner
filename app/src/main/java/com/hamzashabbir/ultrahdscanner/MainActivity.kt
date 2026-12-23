@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.content.Intent
+import android.net.Uri
 import android.graphics.pdf.PdfDocument
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var pageStatus: TextView
     private lateinit var previewArea: LinearLayout
     private var cameraFile: java.io.File? = null
+    private var lastPdfUri: Uri? = null
 
     private val navy = Color.rgb(12, 25, 48)
     private val blue = Color.rgb(37, 99, 235)
@@ -188,9 +190,18 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Color.WHITE)
             elevation = dp(12).toFloat()
         }
-        bottom.addView(label("⌂   Home", 13f, blue, true))
-        bottom.addView(label("        Scan        ", 13f, muted, true))
-        bottom.addView(label("        PDF", 13f, muted, true))
+        val shareButton = Button(this).apply {
+            text = "SHARE PDF  •  WhatsApp"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            background = rounded(blue, 0, 0, 0, 0, 16)
+            setPadding(dp(28), dp(8), dp(28), dp(8))
+            setOnClickListener { sharePdf() }
+        }
+        bottom.addView(shareButton, LinearLayout.LayoutParams(-2, dp(50)).apply {
+            gravity = Gravity.CENTER
+        })
         root.addView(bottom, matchWrap())
         setContentView(root)
         updateStatus()
@@ -440,6 +451,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun sharePdf() {
+        val uri = lastPdfUri
+        if (uri == null) {
+            toast("Please create a PDF first, then tap Share PDF.")
+            return
+        }
+        try {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "Share PDF via WhatsApp or other apps"))
+        } catch (e: Exception) {
+            toast("Unable to share PDF: ${e.localizedMessage ?: "unknown error"}")
+        }
+    }
+
     private fun createPdf() {
         if (pages.isEmpty()) {
             toast("Please scan or import at least one page first.")
@@ -477,6 +506,7 @@ class MainActivity : ComponentActivity() {
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Unable to create PDF")
             contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
             pdf.close()
+            lastPdfUri = uri
             toast("PDF saved in Downloads: $name")
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
