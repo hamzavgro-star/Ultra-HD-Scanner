@@ -218,9 +218,9 @@ class MainActivity : ComponentActivity() {
             Triple("▤", "Scan ID Card", { openDocumentScanner() }),
             Triple("T", "Image to Text", { if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else gallery.launch(arrayOf("image/*")) }),
             Triple("▧", "Image to PDF", { if (pages.isNotEmpty()) createPdf() else gallery.launch(arrayOf("image/*")) }),
-            Triple("▣", "ID Photo", { gallery.launch(arrayOf("image/*")) }),
-            Triple("＋", "Import Files", { gallery.launch(arrayOf("image/*")) }),
-            Triple("▦", "To Excel", { if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else toast("Import a document first") }),
+            Triple("▣", "Import Photo", { gallery.launch(arrayOf("image/*")) }),
+            Triple("＋", "Import Images", { gallery.launch(arrayOf("image/*")) }),
+            Triple("▦", "OCR Text", { if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else gallery.launch(arrayOf("image/*")) }),
             Triple("•••", "All Tools", {
                 val items = arrayOf("Scan document", "Import images", "Create PDF", "Extract text (OCR)")
                 AlertDialog.Builder(this).setTitle("All tools").setItems(items) { _, which ->
