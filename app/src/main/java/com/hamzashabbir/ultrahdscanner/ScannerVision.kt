@@ -43,7 +43,12 @@ object ScannerVision {
             Imgproc.cvtColor(small, gray, Imgproc.COLOR_RGBA2GRAY)
             Imgproc.GaussianBlur(gray, blurred, Size(5.0, 5.0), 0.0)
             Imgproc.Canny(blurred, edges, 45.0, 140.0)
-            Imgproc.dilate(edges, edges, Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0)))
+            val morphologyKernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
+            try {
+                Imgproc.dilate(edges, edges, morphologyKernel)
+            } finally {
+                morphologyKernel.release()
+            }
             Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
             var best: MatOfPoint2f? = null
             var bestArea = 0.0
@@ -128,7 +133,11 @@ object ScannerVision {
             sharpened.copyTo(output)
             blur.release()
         } finally {
-            lab.release(); channels.forEach { it.release() }; smooth.release(); sharpened.release()
+            lab.release()
+            channels.forEach { it.release() }
+            smooth.release()
+            sharpened.release()
+            clahe.collectGarbage()
         }
     }
 
@@ -142,7 +151,11 @@ object ScannerVision {
             rgb.release()
             Core.split(lab, channels)
             val clahe = Imgproc.createCLAHE(1.6, Size(8.0, 8.0))
-            clahe.apply(channels[0], channels[0])
+            try {
+                clahe.apply(channels[0], channels[0])
+            } finally {
+                clahe.collectGarbage()
+            }
             Core.merge(channels, lab)
             val enhancedRgb = Mat()
             Imgproc.cvtColor(lab, enhancedRgb, Imgproc.COLOR_Lab2RGB)
