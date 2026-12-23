@@ -7,24 +7,35 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
-import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val pages = mutableListOf<Bitmap>()
-    private lateinit var status: TextView
-    private var cameraFile: File? = null
+    private lateinit var pageStatus: TextView
+    private lateinit var previewArea: LinearLayout
+    private var cameraFile: java.io.File? = null
+
+    private val navy = Color.rgb(12, 25, 48)
+    private val blue = Color.rgb(37, 99, 235)
+    private val muted = Color.rgb(112, 125, 148)
+    private val ink = Color.rgb(27, 39, 59)
+    private val paper = Color.rgb(246, 248, 252)
 
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = cameraFile
@@ -66,42 +77,207 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this).apply {
+        window.statusBarColor = navy
+        window.navigationBarColor = Color.WHITE
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 48, 32, 24)
-            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(paper)
         }
-        val heading = TextView(this).apply {
-            text = "ULTRA HD SCANNER"
+        val scroll = ScrollView(this).apply { clipToPadding = false }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(24))
+        }
+
+        // Premium dark brand header
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(24))
+            background = rounded(navy, 0, 0, 0, 0, 26)
+        }
+        val brandRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val logo = TextView(this).apply {
+            text = "U"
             textSize = 25f
-            setTextColor(Color.rgb(20, 55, 95))
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 18)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = rounded(blue, 0, 0, 0, 0, 16)
         }
-        status = TextView(this).apply {
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 24)
+        brandRow.addView(logo, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
         }
-        layout.addView(heading)
-        layout.addView(status)
-        addButton(layout, "SCAN WITH CAMERA") { openCamera() }
-        addButton(layout, "IMPORT PAGES FROM GALLERY") { gallery.launch(arrayOf("image/*")) }
-        addButton(layout, "CREATE MULTI-PAGE PDF") { createPdf() }
-        addButton(layout, "CLEAR PAGES") { pages.clear(); updateStatus() }
-        layout.addView(TextView(this).apply {
-            text = "Each PDF page includes: BY HAMZA SHABBIR"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 0)
+        brandText.addView(label("ULTRA HD", 17f, Color.WHITE, true))
+        brandText.addView(label("DOCUMENT SCANNER", 10f, Color.rgb(174, 190, 215), true))
+        brandRow.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
+        brandRow.addView(label("PRO", 11f, Color.rgb(191, 219, 254), true).apply {
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = rounded(Color.rgb(30, 55, 91), 0, 0, 0, 0, 20)
         })
-        setContentView(layout)
+        header.addView(brandRow)
+        val welcome = label("Your documents,\ncrystal clear.", 27f, Color.WHITE, true)
+        welcome.setPadding(0, dp(25), 0, dp(5))
+        header.addView(welcome)
+        header.addView(label("Scan • Enhance • Save as PDF", 13f, Color.rgb(183, 197, 219), false))
+        content.addView(header, matchWrap())
+
+        // Scan action hero
+        val scanCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = rounded(Color.WHITE, 1, Color.rgb(229, 235, 245), 0, 0, 22)
+        }
+        val scanTitle = label("START SCANNING", 12f, muted, true)
+        scanCard.addView(scanTitle)
+        val scanButton = actionTile("▣", "Scan with Camera", "Capture a document in HD", blue) { openCamera() }
+        scanCard.addView(scanButton, matchWrap(dp(16)))
+        val secondaryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val galleryButton = smallAction("▧", "Gallery", "Import photos", Color.rgb(235, 243, 255), blue) {
+            gallery.launch(arrayOf("image/*"))
+        }
+        val pdfButton = smallAction("PDF", "Create PDF", "Export pages", Color.rgb(237, 248, 243), Color.rgb(22, 140, 91)) {
+            createPdf()
+        }
+        secondaryRow.addView(galleryButton, LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginEnd = dp(7) })
+        secondaryRow.addView(pdfButton, LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginStart = dp(7) })
+        scanCard.addView(secondaryRow, matchWrap(dp(12)))
+        content.addView(scanCard, matchWrap(dp(18)))
+
+        // Recent scans
+        val recentHeader = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(10))
+        }
+        recentHeader.addView(label("Recent scans", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        recentHeader.addView(label("MY DOCUMENTS", 10f, blue, true))
+        content.addView(recentHeader)
+        val recentCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(Color.WHITE, 1, Color.rgb(229, 235, 245), 0, 0, 18)
+        }
+        pageStatus = label("", 14f, ink, true)
+        recentCard.addView(pageStatus)
+        previewArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        recentCard.addView(previewArea)
+        content.addView(recentCard, matchWrap())
+        val footer = label("Made with care  •  BY HAMZA SHABBIR", 11f, muted, true)
+        footer.gravity = Gravity.CENTER
+        footer.setPadding(0, dp(24), 0, dp(6))
+        content.addView(footer)
+
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val bottom = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(Color.WHITE)
+            elevation = dp(12).toFloat()
+        }
+        bottom.addView(label("⌂   Home", 13f, blue, true))
+        bottom.addView(label("        Scan        ", 13f, muted, true))
+        bottom.addView(label("        PDF", 13f, muted, true))
+        root.addView(bottom, matchWrap())
+        setContentView(root)
         updateStatus()
+    }
+
+    private fun actionTile(symbol: String, title: String, subtitle: String, accent: Int, action: () -> Unit): View {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = rounded(accent, 0, 0, 0, 0, 18)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        val icon = TextView(this).apply {
+            text = symbol
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.argb(38, 255, 255, 255), 0, 0, 0, 0, 14)
+        }
+        tile.addView(icon, LinearLayout.LayoutParams(dp(54), dp(54)))
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        texts.addView(label(title, 17f, Color.WHITE, true))
+        texts.addView(label(subtitle, 12f, Color.rgb(220, 232, 255), false))
+        tile.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        tile.addView(label("›", 30f, Color.WHITE, false))
+        return tile
+    }
+
+    private fun smallAction(symbol: String, title: String, subtitle: String, bg: Int, accent: Int, action: () -> Unit): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(12), dp(10), dp(10))
+            background = rounded(bg, 0, 0, 0, 0, 16)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        box.addView(label(symbol, 19f, accent, true))
+        box.addView(label(title, 14f, ink, true).apply { setPadding(0, dp(5), 0, dp(1)) })
+        box.addView(label(subtitle, 10f, muted, false))
+        return box
+    }
+
+    private fun updateStatus() {
+        pageStatus.text = if (pages.isEmpty()) "No scans yet" else "${pages.size} page${if (pages.size == 1) "" else "s"} ready"
+        previewArea.removeAllViews()
+        if (pages.isEmpty()) {
+            previewArea.addView(label("Your scanned documents will appear here.", 12f, muted, false).apply {
+                setPadding(0, dp(5), 0, dp(4))
+            })
+        } else {
+            pages.takeLast(4).forEachIndexed { index, bitmap ->
+                val row = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(6), 0, dp(6))
+                }
+                val thumb = android.widget.ImageView(this).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    background = rounded(paper, 1, Color.LTGRAY, 0, 0, 8)
+                    clipToOutline = true
+                }
+                row.addView(thumb, LinearLayout.LayoutParams(dp(48), dp(58)))
+                val text = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, 0, 0)
+                }
+                text.addView(label("Scanned page ${pages.size - (pages.takeLast(4).size - 1 - index)}", 13f, ink, true))
+                text.addView(label("Ready to export • PDF", 11f, muted, false))
+                row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+                previewArea.addView(row)
+            }
+            val clear = TextView(this).apply {
+                text = "CLEAR ALL PAGES"
+                textSize = 10f
+                setTextColor(Color.rgb(210, 65, 65))
+                gravity = Gravity.END
+                setPadding(0, dp(8), 0, 0)
+                setOnClickListener { pages.clear(); updateStatus() }
+            }
+            previewArea.addView(clear)
+        }
     }
 
     private fun openCamera() {
         try {
-            val file = File.createTempFile("ultrahd_scan_", ".jpg", cacheDir)
+            val file = java.io.File.createTempFile("ultrahd_scan_", ".jpg", cacheDir)
             cameraFile = file
             val uri = FileProvider.getUriForFile(this, "$packageName.provider", file)
             camera.launch(uri)
@@ -112,19 +288,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun addButton(parent: LinearLayout, label: String, action: () -> Unit) {
-        parent.addView(Button(this).apply {
-            text = label
-            setOnClickListener { action() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 10
-        })
-    }
-
-    private fun updateStatus() {
-        status.text = "Pages ready: ${pages.size}\nScan documents or import images, then create PDF."
-    }
-
     private fun createPdf() {
         if (pages.isEmpty()) {
             toast("Please scan or import at least one page first.")
@@ -133,8 +296,8 @@ class MainActivity : ComponentActivity() {
         try {
             val pdf = PdfDocument()
             pages.forEachIndexed { index, bitmap ->
-                val pageInfo = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
-                val page = pdf.startPage(pageInfo)
+                val info = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
+                val page = pdf.startPage(info)
                 val canvas = page.canvas
                 val margin = 24f
                 val maxW = 595f - 2 * margin
@@ -145,12 +308,12 @@ class MainActivity : ComponentActivity() {
                 val dst = RectF((595 - w) / 2, 24f, (595 + w) / 2, 24f + h)
                 canvas.drawColor(Color.WHITE)
                 canvas.drawBitmap(bitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.DKGRAY
                     textSize = 13f
                     textAlign = Paint.Align.CENTER
                 }
-                canvas.drawText("BY HAMZA SHABBIR", 297.5f, 820f, p)
+                canvas.drawText("BY HAMZA SHABBIR", 297.5f, 820f, paint)
                 pdf.finishPage(page)
             }
             val name = "UltraHD_Scanner_${System.currentTimeMillis()}.pdf"
@@ -159,8 +322,7 @@ class MainActivity : ComponentActivity() {
                 put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: error("Unable to create PDF")
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Unable to create PDF")
             contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
             pdf.close()
             toast("PDF saved in Downloads: $name")
@@ -169,5 +331,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+
+    private fun rounded(color: Int, strokeWidth: Int, strokeColor: Int, left: Int, top: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (strokeWidth > 0) setStroke(dp(strokeWidth), strokeColor)
+        }
+
+    private fun matchWrap(top: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply {
+        if (top > 0) topMargin = top
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
