@@ -56,9 +56,12 @@ class MainActivity : ComponentActivity() {
                 while (bounds.outWidth / sample > 2200 || bounds.outHeight / sample > 2200) sample *= 2
                 val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
                 if (bitmap != null) {
-                    pages.add(bitmap)
+                    val detected = ScannerVision.autoCrop(bitmap)
+                    val finalBitmap = detected ?: bitmap
+                    if (detected != null && detected !== bitmap) bitmap.recycle()
+                    pages.add(finalBitmap)
                     updateStatus()
-                    toast("Scan added successfully")
+                    toast(if (detected != null) "Document detected and perspective-corrected" else "Scan added • adjust crop in editor if needed")
                 } else toast("Camera image could not be read. Please try again.")
             } catch (e: Exception) {
                 toast("Unable to load photo: ${e.localizedMessage ?: "unknown error"}")
@@ -76,8 +79,16 @@ class MainActivity : ComponentActivity() {
     private val gallery = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             try {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    BitmapFactory.decodeStream(input)?.let(pages::add)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (bounds.outWidth / sample > 2200 || bounds.outHeight / sample > 2200) sample *= 2
+                val bitmap = contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                }
+                if (bitmap != null) {
+                    val detected = ScannerVision.autoCrop(bitmap)
+                    if (detected != null) { pages.add(detected); bitmap.recycle() } else pages.add(bitmap)
                 }
             } catch (_: Exception) { }
         }
@@ -86,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ScannerVision.initialize()
         window.statusBarColor = navy
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -413,9 +425,9 @@ class MainActivity : ComponentActivity() {
                 marginEnd = dp(3)
             })
         }
-        applyFilter("AUTO") { enhanceBitmap(it) }
-        applyFilter("MAGIC COLOR") { magicColorBitmap(it) }
-        applyFilter("B&W") { blackWhiteBitmap(it) }
+        applyFilter("AUTO") { ScannerVision.enhance(it) ?: enhanceBitmap(it) }
+        applyFilter("MAGIC COLOR") { ScannerVision.magicColor(it) ?: magicColorBitmap(it) }
+        applyFilter("B&W") { ScannerVision.blackWhite(it) ?: blackWhiteBitmap(it) }
         applyFilter("ORIGINAL") { it.copy(Bitmap.Config.ARGB_8888, false) }
         panel.addView(label("DOCUMENT FILTERS", 11f, muted, true))
         panel.addView(filterRow, matchWrap(dp(4)))
@@ -435,7 +447,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             .setNeutralButton("AUTO ENHANCE") { _, _ ->
-                pages[index] = enhanceBitmap(pages[index])
+                pages[index] = ScannerVision.enhance(pages[index]) ?: enhanceBitmap(pages[index])
                 updateStatus()
                 openEditor(index)
             }
@@ -444,7 +456,7 @@ class MainActivity : ComponentActivity() {
         activeDialog = dialog
         dialog.setOnShowListener {
             dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "AUTO ENHANCE") { _, _ ->
-                pages[index] = enhanceBitmap(pages[index])
+                pages[index] = ScannerVision.enhance(pages[index]) ?: enhanceBitmap(pages[index])
                 updateStatus()
                 dialog.dismiss()
                 openEditor(index)
