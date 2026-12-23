@@ -1,6 +1,5 @@
 package com.hamzashabbir.ultrahdscanner
 
-import android.app.Activity
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -17,9 +16,10 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private val pages = mutableListOf<Bitmap>()
     private lateinit var status: TextView
     private val cameraFile by lazy { java.io.File(cacheDir, "capture_${System.currentTimeMillis()}.jpg") }
