@@ -343,6 +343,18 @@ class MainActivity : ComponentActivity() {
         ViewCompat.requestApplyInsets(root)
         restorePages()
         updateStatus()
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                val query = text?.toString()?.trim()?.lowercase().orEmpty()
+                for (i in 0 until previewArea.childCount) {
+                    val child = previewArea.getChildAt(i)
+                    val key = child.tag?.toString()?.lowercase().orEmpty()
+                    child.visibility = if (query.isEmpty() || key.contains(query)) View.VISIBLE else View.GONE
+                }
+            }
+            override fun afterTextChanged(text: android.text.Editable?) = Unit
+        })
     }
 
     private fun actionTile(symbol: String, title: String, subtitle: String, accent: Int, action: () -> Unit): View {
@@ -438,6 +450,8 @@ class MainActivity : ComponentActivity() {
                     clipToOutline = true
                     elevation = dp(2).toFloat()
                 }
+                val displayPageNumber = pages.size - (pages.takeLast(4).size - 1 - index)
+                row.tag = "Scanned page $displayPageNumber"
                 row.addView(thumb, LinearLayout.LayoutParams(dp(56), dp(68)))
                 thumb.setOnClickListener { openEditor(pages.size - pages.takeLast(4).size + index) }
                 val text = LinearLayout(this).apply {
@@ -453,6 +467,7 @@ class MainActivity : ComponentActivity() {
                     setPadding(0, 0, 0, dp(8))
                 }
                 val pageIndex = pages.size - pages.takeLast(4).size + index
+                tools.tag = "Scanned page $displayPageNumber"
                 tools.addView(toolButton("ROTATE") { rotatePage(pageIndex) })
                 tools.addView(toolButton("HD") { applyQuickFilter(pageIndex, "HD Enhance") { ScannerVision.enhance(it) ?: enhanceBitmap(it) } })
                 tools.addView(toolButton("B&W") { applyQuickFilter(pageIndex, "Black & white") { ScannerVision.blackWhite(it) ?: blackWhiteBitmap(it) } })
