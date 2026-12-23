@@ -247,23 +247,62 @@ class MainActivity : ComponentActivity() {
 
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        // CamScanner-inspired persistent bottom navigation: clear destinations,
+        // a prominent central scan action, and quick access to document tools.
         val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(5), dp(8), dp(5), dp(8))
             setBackgroundColor(Color.WHITE)
-            elevation = dp(12).toFloat()
+            elevation = dp(14).toFloat()
         }
-        val shareButton = Button(this).apply {
-            text = "SHARE PDF  •  WhatsApp"
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            background = rounded(blue, 0, 0, 0, 0, 16)
-            setPadding(dp(28), dp(8), dp(28), dp(8))
-            setOnClickListener { sharePdf() }
+        fun navItem(icon: String, title: String, action: () -> Unit, primary: Boolean = false) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(5), dp(3), dp(5), dp(3))
+                setOnClickListener { action() }
+            }
+            if (primary) {
+                val bubble = TextView(this).apply {
+                    text = icon
+                    textSize = 22f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    background = rounded(blue, 0, 0, 0, 0, 17)
+                }
+                item.addView(bubble, LinearLayout.LayoutParams(dp(48), dp(42)))
+                item.addView(label(title, 10f, blue, true).apply { setPadding(0, dp(3), 0, 0) })
+            } else {
+                item.addView(label(icon, 21f, if (title == "Home") blue else muted, true).apply { gravity = Gravity.CENTER })
+                item.addView(label(title, 10f, if (title == "Home") blue else muted, title == "Home").apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            bottom.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        bottom.addView(shareButton, LinearLayout.LayoutParams(-2, dp(50)).apply {
-            gravity = Gravity.CENTER
+        navItem("⌂", "Home", { scroll.smoothScrollTo(0, 0) })
+        navItem("▤", "Documents", { scroll.post { scroll.smoothScrollTo(0, recentCard.top) } })
+        navItem("+", "Scan", { openDocumentScanner() }, true)
+        navItem("▦", "Tools", {
+            val tools = arrayOf("Create PDF", "Share latest PDF", "Import from gallery", "Extract text (OCR)")
+            AlertDialog.Builder(this).setTitle("Document tools")
+                .setItems(tools) { _, which ->
+                    when (which) {
+                        0 -> createPdf()
+                        1 -> sharePdf()
+                        2 -> gallery.launch(arrayOf("image/*"))
+                        3 -> if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else toast("Scan a page first")
+                    }
+                }.show()
+        })
+        navItem("●", "Profile", {
+            AlertDialog.Builder(this).setTitle("Ultra HD Scanner")
+                .setMessage("Professional document scanning, image enhancement, OCR and PDF export.\n\nMade by Hamza Shabbir.")
+                .setPositiveButton("OK", null).show()
         })
         root.addView(bottom, matchWrap())
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -638,7 +677,7 @@ class MainActivity : ComponentActivity() {
         cropControl("CROP BOTTOM") { bottom = it }
         val scroll = ScrollView(this).apply { addView(panel) }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Edit scanned page")
+            .setTitle("EDIT DOCUMENT  •  PAGE ${index + 1}")
             .setView(scroll)
             .setPositiveButton("APPLY CROP") { _, _ ->
                 if (previewBitmap !== original) {
