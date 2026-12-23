@@ -61,23 +61,30 @@ class MainActivity : ComponentActivity() {
             val scan = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
                 .fromActivityResultIntent(result.data)
             val scannedPages = scan?.pages.orEmpty()
-            var added = 0
-            scannedPages.forEach { page ->
-                try {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    contentResolver.openInputStream(page.imageUri)?.use {
-                        BitmapFactory.decodeStream(it, null, bounds)
-                    }
-                    var sample = 1
-                    while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
-                    val bitmap = contentResolver.openInputStream(page.imageUri)?.use {
-                        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-                    }
-                    if (bitmap != null) { pages.add(bitmap); added++ }
-                } catch (_: Exception) { }
+            imageExecutor.execute {
+                val imported = ArrayList<Bitmap>()
+                scannedPages.forEach { page ->
+                    try {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        contentResolver.openInputStream(page.imageUri)?.use {
+                            BitmapFactory.decodeStream(it, null, bounds)
+                        }
+                        var sample = 1
+                        while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
+                        val bitmap = contentResolver.openInputStream(page.imageUri)?.use {
+                            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                        }
+                        if (bitmap != null) imported.add(bitmap)
+                    } catch (_: Exception) { }
+                }
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        pages.addAll(imported)
+                        updateStatus()
+                        toast(if (imported.isNotEmpty()) "${imported.size} scanned page(s) added" else "No scanned pages were returned")
+                    } else imported.forEach { if (!it.isRecycled) it.recycle() }
+                }
             }
-            updateStatus()
-            toast(if (added > 0) "$added scanned page(s) added" else "No scanned pages were returned")
         } else if (result.resultCode != RESULT_CANCELED) {
             toast("Document scan was not completed")
         }
