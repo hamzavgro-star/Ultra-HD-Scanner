@@ -150,101 +150,126 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(20), dp(18), dp(20), dp(24))
         }
 
-        // Premium dark brand header
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(18), dp(22), dp(24))
-            background = rounded(navy, 0, 0, 0, 0, 26)
-        }
-        val brandRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.ic_scanner_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            background = rounded(Color.rgb(20, 43, 78), 1, Color.rgb(53, 87, 137), 0, 0, 14)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            contentDescription = "Ultra HD Scanner logo"
-        }
-        brandRow.addView(logo, LinearLayout.LayoutParams(dp(52), dp(52)))
-        val brandText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
-        }
-        brandText.addView(label("ULTRA HD", 17f, Color.WHITE, true))
-        brandText.addView(label("DOCUMENT SCANNER", 10f, Color.rgb(174, 190, 215), true))
-        brandRow.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
-        brandRow.addView(label("PRO", 11f, Color.rgb(191, 219, 254), true).apply {
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            background = rounded(Color.rgb(30, 55, 91), 0, 0, 0, 0, 20)
-        })
-        header.addView(brandRow)
-        val welcome = label("Every page,\ncrystal clear.", 27f, Color.WHITE, true)
-        welcome.setPadding(0, dp(25), 0, dp(5))
-        header.addView(welcome)
-        header.addView(label("Professional document capture & PDF tools", 13f, Color.rgb(183, 197, 219), false))
-        val featureStrip = LinearLayout(this).apply {
+        // CamScanner-inspired home: search, 8 quick tools, recent document list.
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = rounded(Color.rgb(22, 43, 73), 1, Color.rgb(47, 72, 108), 0, 0, 13)
+            setPadding(0, dp(4), 0, dp(14))
         }
-        listOf("HD ENHANCE", "AUTO CROP", "PDF EXPORT").forEachIndexed { i, item ->
-            featureStrip.addView(label(item, 9f, Color.rgb(207, 224, 248), true).apply {
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (i < 2) featureStrip.addView(View(this).apply {
-                setBackgroundColor(Color.rgb(66, 91, 126))
-            }, LinearLayout.LayoutParams(dp(1), dp(18)))
+        val search = android.widget.EditText(this).apply {
+            hint = "Search documents"
+            textSize = 13f
+            singleLine = true
+            setPadding(dp(14), 0, dp(12), 0)
+            background = rounded(Color.WHITE, 1, Color.rgb(228, 233, 241), 0, 0, 22)
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
+            compoundDrawablePadding = dp(8)
         }
-        header.addView(featureStrip, matchWrap(dp(17)))
-        content.addView(header, matchWrap())
+        topBar.addView(search, LinearLayout.LayoutParams(0, dp(46), 1f))
+        val brandMark = TextView(this).apply {
+            text = "✦"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(205, 153, 49))
+            background = rounded(Color.WHITE, 1, Color.rgb(239, 229, 205), 0, 0, 14)
+        }
+        topBar.addView(brandMark, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(9) })
+        content.addView(topBar)
 
-        // Scan action hero
-        val scanCard = LinearLayout(this).apply {
+        val brandLine = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(2), dp(10))
+        }
+        brandLine.addView(label("ULTRA HD SCANNER", 18f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        brandLine.addView(label("PRO", 10f, blue, true).apply {
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = rounded(Color.rgb(232, 241, 255), 0, 0, 0, 0, 16)
+        })
+        content.addView(brandLine)
+
+        val toolsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = rounded(Color.WHITE, 1, Color.rgb(229, 235, 245), 0, 0, 22)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            background = rounded(Color.WHITE, 1, Color.rgb(235, 239, 245), 0, 0, 16)
         }
-        val scanTitle = label("CREATE A NEW SCAN", 12f, muted, true)
-        scanCard.addView(scanTitle)
-        val scanButton = actionTile("▣", "Scan with Camera", "Auto-detect • crop • enhance", blue) { openDocumentScanner() }
-        scanCard.addView(scanButton, matchWrap(dp(16)))
-        val secondaryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val galleryButton = smallAction("▧", "Gallery", "Import photos", Color.rgb(235, 243, 255), blue) {
-            gallery.launch(arrayOf("image/*"))
+        fun quickTool(symbol: String, title: String, action: () -> Unit): View {
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(9), dp(3), dp(8))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+            tile.addView(label(symbol, 23f, blue, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(5))
+            })
+            tile.addView(label(title, 10f, ink, false).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
+            })
+            return tile
         }
-        val pdfButton = smallAction("PDF", "Create PDF", "Export pages", Color.rgb(237, 248, 243), Color.rgb(22, 140, 91)) {
-            createPdf()
+        val toolActions: List<Triple<String, String, () -> Unit>> = listOf(
+            Triple("▣", "PDF Tools", { createPdf() }),
+            Triple("▤", "Scan ID Card", { openDocumentScanner() }),
+            Triple("T", "Image to Text", { if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else gallery.launch(arrayOf("image/*")) }),
+            Triple("▧", "Image to PDF", { if (pages.isNotEmpty()) createPdf() else gallery.launch(arrayOf("image/*")) }),
+            Triple("▣", "ID Photo", { gallery.launch(arrayOf("image/*")) }),
+            Triple("＋", "Import Files", { gallery.launch(arrayOf("image/*")) }),
+            Triple("▦", "To Excel", { if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else toast("Import a document first") }),
+            Triple("•••", "All Tools", {
+                val items = arrayOf("Scan document", "Import images", "Create PDF", "Extract text (OCR)")
+                AlertDialog.Builder(this).setTitle("All tools").setItems(items) { _, which ->
+                    when (which) {
+                        0 -> openDocumentScanner()
+                        1 -> gallery.launch(arrayOf("image/*"))
+                        2 -> createPdf()
+                        3 -> if (pages.isNotEmpty()) extractTextFromPage(pages.lastIndex) else toast("Scan a page first")
+                    }
+                }.show()
+            })
+        )
+        toolActions.chunked(4).forEach { rowTools ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowTools.forEach { (symbol, title, action) ->
+                row.addView(quickTool(symbol, title, action), LinearLayout.LayoutParams(0, dp(78), 1f))
+            }
+            if (rowTools.size < 4) repeat(4 - rowTools.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, dp(78), 1f))
+            }
+            toolsCard.addView(row)
         }
-        secondaryRow.addView(galleryButton, LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginEnd = dp(7) })
-        secondaryRow.addView(pdfButton, LinearLayout.LayoutParams(0, dp(104), 1f).apply { marginStart = dp(7) })
-        scanCard.addView(secondaryRow, matchWrap(dp(12)))
-        content.addView(scanCard, matchWrap(dp(18)))
+        content.addView(toolsCard, matchWrap(dp(16)))
 
-        // Recent scans
         val recentHeader = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(10))
+            setPadding(dp(2), dp(4), dp(2), dp(9))
         }
-        recentHeader.addView(label("Your documents", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        recentHeader.addView(label("RECENT SCANS", 10f, blue, true))
+        recentHeader.addView(label("Recent Docs", 18f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        recentHeader.addView(label("VIEW ALL", 10f, blue, true).apply {
+            setOnClickListener { scroll.post { scroll.smoothScrollTo(0, this@MainActivity.previewArea.top) } }
+        })
         content.addView(recentHeader)
         val recentCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = rounded(Color.WHITE, 1, Color.rgb(229, 235, 245), 0, 0, 18)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(Color.WHITE, 1, Color.rgb(235, 239, 245), 0, 0, 14)
         }
-        pageStatus = label("", 14f, ink, true)
+        pageStatus = label("", 12f, muted, true)
+        pageStatus.setPadding(dp(4), dp(3), dp(4), dp(5))
         recentCard.addView(pageStatus)
         previewArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(3), 0, 0)
         }
         recentCard.addView(previewArea)
         content.addView(recentCard, matchWrap())
-        val footer = label("Made with care  •  BY HAMZA SHABBIR", 11f, muted, true)
-        footer.gravity = Gravity.CENTER
-        footer.setPadding(0, dp(24), 0, dp(6))
-        content.addView(footer)
-
+        content.addView(label("ULTRA HD  •  BY HAMZA SHABBIR", 10f, muted, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(8))
+        })
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // CamScanner-inspired persistent bottom navigation: clear destinations,
