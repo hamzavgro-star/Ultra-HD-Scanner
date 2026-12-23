@@ -858,7 +858,7 @@ class MainActivity : ComponentActivity() {
             textSize = 11f
             setTextColor(Color.WHITE)
             backgroundTintList = android.content.res.ColorStateList.valueOf(blue)
-            setOnClickListener { sharePageAsPdf(index) }
+            setOnClickListener { sharePageAsPdf(index, previewBitmap) }
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(6) })
         panel.addView(documentActions, matchWrap(dp(6)))
         val filterRow = LinearLayout(this).apply {
@@ -1233,11 +1233,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun sharePageAsPdf(index: Int) {
+    private fun sharePageAsPdf(index: Int, currentPreview: Bitmap? = null) {
         if (index !in pages.indices) return
         try {
             val name = pageNames.getOrElse(index) { "Scanned_Document_${index + 1}" }
-            val uri = savePdfToDownloads(listOf(pages[index]), name)
+            val selectedPage = currentPreview?.takeUnless { it.isRecycled } ?: pages[index]
+            val uri = savePdfToDownloads(listOf(selectedPage), name)
             lastPdfUri = uri
             toast("Document PDF ready: $name.pdf")
             shareUri(uri, "Send $name via WhatsApp or another app")
